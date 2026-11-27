@@ -1,0 +1,80 @@
+body { margin: 0; background: var(--atlas-paper); color: var(--atlas-ink); font: var(--atlas-body); }
+.hero { max-width: var(--atlas-content); margin: 0 auto; padding: var(--atlas-space-8) var(--atlas-gutter); }
+.atlas-container { max-width: var(--atlas-content); margin: 0 auto; padding: var(--atlas-space-6) var(--atlas-gutter); }
+.label { font: var(--atlas-label); letter-spacing: var(--atlas-label-tracking); text-transform: uppercase; color: var(--atlas-muted); margin: 0 0 var(--atlas-space-4); }
+.hero h1 { font: var(--atlas-h2); margin: 0 0 var(--atlas-space-5); max-width: 18ch; }
+.hero p.lead { max-width: 60ch; margin: 0 0 var(--atlas-space-4); }
+.notice { display: inline-block; border: var(--atlas-border); border-left: 8px solid var(--atlas-section); padding: var(--atlas-space-3) var(--atlas-space-4); margin-top: var(--atlas-space-4); font: var(--atlas-small); }
+.hero-actions { display: flex; flex-wrap: wrap; gap: var(--atlas-space-3); margin-top: var(--atlas-space-5); }
+.about-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--atlas-tap);
+  padding: 0 var(--atlas-space-4);
+  border: var(--atlas-border);
+  background: var(--atlas-paper);
+  color: var(--atlas-ink);
+  font: var(--atlas-small);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--atlas-route);
+  text-underline-offset: 3px;
+}
+.about-link:hover { background: var(--atlas-signal); color: var(--atlas-ink); }
+.ownership { background: var(--atlas-sea); border-top: var(--atlas-band-rule); }
+.ownership p { max-width: var(--atlas-content); margin: 0 auto; padding: var(--atlas-space-5) var(--atlas-gutter); font: var(--atlas-small); }
+
+/* Shared AI Atlas India header (unchanged) */
+.atlas-header { font-family: var(--atlas-font-body); color: var(--atlas-ink); background: var(--atlas-paper); border-bottom: 2px solid var(--atlas-ink); }
+.atlas-header a { text-decoration: none; }
+.atlas-header__strip { background: var(--atlas-ink); color: var(--atlas-on-ink); font-size: 13px; line-height: 20px; padding: 8px 24px; display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: center; align-items: center; text-align: center; --atlas-focus: var(--atlas-signal); }
+.atlas-header__strip svg { flex: none; }
+.atlas-header__strip a { color: var(--atlas-paper); font-weight: 600; text-decoration: underline; text-decoration-color: var(--atlas-route); text-underline-offset: 3px; padding-block: 12px; margin-block: -12px; }
+.atlas-header__strip a:hover { color: var(--atlas-signal); }
+.atlas-header__bar { max-width: 1184px; margin: 0 auto; padding: 14px var(--atlas-gutter); display: flex; align-items: center; justify-content: space-between; gap: 24px; box-sizing: border-box; position: relative; }
+.atlas-header__lockup { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.atlas-header__brand { display: flex; align-items: center; gap: 12px; color: var(--atlas-ink); min-height: 44px; }
+.atlas-header__brand:hover { color: var(--atlas-ink); }
+.atlas-header__brand svg { flex: none; }
+.atlas-header__name { font-family: var(--atlas-font-display); font-size: 22px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+.atlas-header__section { display: inline-flex; align-items: center; min-height: 44px; color: var(--atlas-paper); }
+.atlas-header__section span { font-family: var(--atlas-font-mono); font-size: 13px; line-height: 20px; text-transform: uppercase; letter-spacing: 0.08em; padding: 3px 8px; background: var(--atlas-section); color: var(--atlas-paper); white-space: nowrap; }
+.atlas-header__section:hover { color: var(--atlas-paper); }
+.atlas-header__nav { display: flex; align-items: center; gap: 28px; font-size: 15px; font-weight: 500; white-space: nowrap; }
+.atlas-header__nav a { color: var(--atlas-ink); display: inline-flex; align-items: center; min-height: 44px; }
+.atlas-header__nav a:hover { color: var(--atlas-route); }
+.atlas-header__nav a.atlas-header__contact { border: 1.5px solid var(--atlas-ink); padding: 0 16px; }
+.atlas-header__menu { display: none; }
+.atlas-header__menu summary { width: 44px; height: 44px; border: 1.5px solid var(--atlas-ink); background: var(--atlas-paper); display: flex; align-items: center; justify-content: center; cursor: pointer; list-style: none; }
+.atlas-header__menu summary::-webkit-details-marker { display: none; }
+.atlas-header__menu nav { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; background: var(--atlas-paper); border-top: 2px solid var(--atlas-ink); border-bottom: 2px solid var(--atlas-ink); display: flex; flex-direction: column; padding: 4px var(--atlas-gutter) 12px; }
+.atlas-header__menu nav a { color: var(--atlas-ink); font-size: 17px; font-weight: 500; min-height: 48px; display: flex; align-items: center; border-bottom: 1px solid var(--atlas-rule); }
+.atlas-header__menu nav a:last-child { border-bottom: 0; }
+@media (max-width: 919px) { .atlas-header__nav { display: none; } .atlas-header__menu { display: block; } }
+@media (max-width: 767px) { .atlas-header__strip { padding-inline: 16px; } }
+@media (max-width: 399px) { .atlas-header__name { font-size: 20px; } .atlas-header__brand { gap: 10px; } .atlas-header__section span { font-size: 11px; padding: 3px 6px; } }
+
+/* Shared AI Atlas India footer (unchanged) */
+.atlas-footer { font-family: var(--atlas-font-body); color: var(--atlas-on-ink); background: var(--atlas-ink); font-size: 14px; line-height: 22px; --atlas-focus: var(--atlas-signal); }
+.atlas-footer a { color: var(--atlas-paper); text-decoration: underline; text-decoration-color: var(--atlas-route); text-underline-offset: 3px; }
+.atlas-footer a:hover { color: var(--atlas-signal); }
+.atlas-footer__inner { max-width: 1184px; margin: 0 auto; padding: 48px var(--atlas-gutter) 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 32px; }
+.atlas-footer__cols { display: flex; flex-wrap: wrap; gap: 40px; }
+.atlas-footer__about { flex: 3 1 340px; display: flex; flex-direction: column; gap: 16px; }
+.atlas-footer__brand { display: flex; align-items: center; gap: 12px; }
+.atlas-footer__brand svg { flex: none; }
+.atlas-footer__name { font-family: var(--atlas-font-display); font-size: 20px; font-weight: 700; color: var(--atlas-paper); }
+.atlas-footer__ownership { border: 1.5px solid var(--atlas-signal); padding: 14px 16px; max-width: 460px; display: flex; flex-direction: column; gap: 4px; color: var(--atlas-paper); }
+.atlas-footer__ownership p { margin: 0; }
+.atlas-footer__label { margin: 0; font-family: var(--atlas-font-mono); font-size: 11px; font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase; color: var(--atlas-on-ink-muted); }
+.atlas-footer__label--signal { color: var(--atlas-signal); }
+.atlas-footer__col { flex: 1 1 150px; display: flex; flex-direction: column; gap: 6px; }
+.atlas-footer__col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.atlas-footer__col--sections ul { display: block; }
+.atlas-footer__col--sections li { display: inline; line-height: 28px; }
+.atlas-footer__col--sections li:nth-child(odd)::after { content: ' · '; }
+.atlas-footer__col--sections li:nth-child(even)::after { content: '\A'; white-space: pre; }
+.atlas-footer__col a { display: inline-block; padding-block: 11px; margin-block: -11px; }
+.atlas-footer__base { border-top: 1px solid var(--atlas-muted); padding-top: 16px; display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; font-family: var(--atlas-font-mono); font-size: 12px; color: var(--atlas-on-ink-muted); }
+.atlas-footer__base p { margin: 0; }
+@media (max-width: 767px) { .atlas-footer__inner { padding-top: 40px; } .atlas-footer__col { flex-basis: 100%; } .atlas-footer__col a { padding-block: 11px; margin-block: -8px; } .atlas-footer__col ul { gap: 10px; } }
