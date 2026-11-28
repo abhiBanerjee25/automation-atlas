@@ -1,0 +1,150 @@
+import { NextResponse } from 'next/server';
+import { getSupabaseAdmin } from '@/lib/supabase';
+
+type SourceItem = {
+  label: string;
+  url: string;
+  checked_date: string;
+};
+
+type AnswerContent = {
+  slug?: string;
+  page_title: string;
+  meta_description: string;
+  image_alt_text: string;
+  diagram_steps?: string[];
+  summary: string;
+  body_markdown: string;
+  sources: SourceItem[];
+  json_ld?: Record<string, unknown>;
+};
+
+export async function POST(
+  req: Request,
+  context: { params: Promise<{ token: string }> }
+) {
+  try {
+    const { token } = await context.params;
+    const body = (await req.json()) as {
+      action?: 'approved' | 'edited' | 'rejected';
+      final_version?: AnswerContent;
+      expert_notes?: string;
+    };
+
+    const action = body.action;
+    if (!action || !['approved', 'edited', 'rejected'].includes(action)) {
+      return NextResponse.json({ error: 'Invalid review action' }, { status: 400 });
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { data: row, error: fetchErr } = await supabase
+      .from('answers')
+      .select('*')
+      .eq('review_token', token)
+      .single();
+
+    if (fetchErr || !row) {
+      return NextResponse.json({ error: 'Invalid review token' }, { status: 404 });
+    }
+
+    if (row.review_token_used_at) {
+      return NextResponse.json(
+        { error: 'This single-use review link has already been submitted.' },
+        { status: 410 }
+      );
+    }
+
+    if (row.review_token_expires_at && new Date(row.review_token_expires_at).getTime() < Date.now()) {
+      return NextResponse.json({ error: 'This review link has expired.' }, { status: 410 });
+    }
+
+    if (action === 'rejected') {
+      const now = new Date().toISOString();
+      const { error: rejErr } = await supabase
+        .from('answers')
+        .update({
+          status: 'rejected',
+          expert_notes: (body.expert_notes ?? '').trim(),
+          reviewed_at: now,
+          published_at: null,
+          review_token_used_at: now,
+        })
+        .eq('id', row.id);
+
+      if (rejErr) throw rejErr;
+      return NextResponse.json({ ok: true, status: 'rejected', slug: row.slug });
+    }
+
+    // Enforce hard cap of at most 20 published answers total (excluding current row)
+    const { count, error: countErr } = await supabase
+      .from('answers')
+      .select('*', { count: 'exact', head: true })
+      .in('status', ['approved', 'edited'])
+      .neq('id', row.id);
+
+    if (countErr) throw countErr;
+
+    if ((count ?? 0) >= 20) {
+      return NextResponse.json(
+        { error: 'Publishing cap reached: maximum 20 answers allowed in total.' },
+        { status: 400 }
+      );
+    }
+
+    const baseDraft = (row.ai_draft ?? {}) as AnswerContent;
+    const candidate = (body.final_version ?? baseDraft) as AnswerContent;
+
+    const finalContent: AnswerContent = {
+      slug: row.slug,
+      page_title: (candidate.page_title || '').trim(),
+      meta_description: (candidate.meta_description || '').trim(),
+      image_alt_text: (candidate.image_alt_text || '').trim(),
+      diagram_steps: Array.isArray(candidate.diagram_steps)
+        ? candidate.diagram_steps.map((s) => String(s).trim()).filter(Boolean)
+        : baseDraft.diagram_steps ?? [],
+      summary: (candidate.summary || '').trim(),
+      body_markdown: (candidate.body_markdown || '').trim(),
+      sources: Array.isArray(candidate.sources) ? candidate.sources : baseDraft.sources ?? [],
+      json_ld:
+        candidate.json_ld && typeof candidate.json_ld === 'object'
+          ? candidate.json_ld
+          : baseDraft.json_ld ?? {
+              '@context': 'https://schema.org',
+              '@type': 'Article',
+              headline: (candidate.page_title || row.question).trim(),
+              description: (candidate.meta_description || candidate.summary || '').trim(),
+            },
+    };
+
+    if (
+      !finalContent.page_title ||
+      !finalContent.meta_description ||
+      !finalContent.image_alt_text ||
+      !finalContent.body_markdown
+    ) {
+      return NextResponse.json(
+        { error: 'page_title, meta_description, image_alt_text, and body_markdown are required.' },
+        { status: 400 }
+      );
+    }
+
+    const now = new Date().toISOString();
+    const { error: pubErr } = await supabase
+      .from('answers')
+      .update({
+        status: action,
+        final_version: finalContent,
+        expert_notes: (body.expert_notes ?? '').trim(),
+        reviewed_at: now,
+        published_at: row.published_at ?? now,
+        review_token_used_at: now,
+      })
+      .eq('id', row.id);
+
+    if (pubErr) throw pubErr;
+
+    return NextResponse.json({ ok: true, status: action, slug: row.slug });
+  } catch (err) {
+    return NextResponse.json({ error: String(err) }, { status: 500 });
+  }
+}
