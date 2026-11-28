@@ -17,6 +17,14 @@ export function verifyAdminPassword(input: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+export function verifyBearerSecret(req: Request, secret: string): boolean {
+  const authorization = req.headers.get('authorization');
+  if (!authorization?.startsWith('Bearer ')) return false;
+  const supplied = Buffer.from(authorization.slice('Bearer '.length));
+  const expected = Buffer.from(secret);
+  return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
+}
+
 /**
  * Creates a session cookie value that embeds the login timestamp,
  * so each login produces a unique token that expires independently.

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Level56Dashboard from './Level56Dashboard';
 
 type QuestionRow = {
   id: string;
@@ -232,7 +233,7 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
         }}
       >
         <div>
-          <p className="label">Private Content Engine · Levels 2, 3 &amp; 4</p>
+          <p className="label">Private Content Engine · Levels 2–6</p>
           <h1 style={{ font: 'var(--atlas-h2)', margin: 0 }}>Automation Admin</h1>
         </div>
         <button
@@ -550,6 +551,7 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
           </div>
         )}
       </div>
+      <Level56Dashboard />
     </section>
   );
 }

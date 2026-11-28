@@ -145,17 +145,36 @@ Return strict JSON:
       }>;
     }>(prompt);
 
-    const validUrls = new Set(combined.map((c) => c.source_url));
-    const rawRows = (ranked.questions ?? [])
-      .filter((q) => q.question_text && q.normalized_key)
-      .map((q) => ({
-        question_text: q.question_text.trim(),
-        normalized_key: sanitizeKey(q.normalized_key),
-        source: q.source === 'stack_exchange' ? 'stack_exchange' : 'hacker_news',
-        source_url: validUrls.has(q.source_url) ? q.source_url : combined[0].source_url,
-        score: Number(q.score) || 50,
-        rationale: (q.rationale ?? '').trim(),
-      }));
+    const sourceByUrl = new Map(combined.map((item) => [item.source_url, item.source]));
+    const rawRows = (ranked.questions ?? []).flatMap((q) => {
+      const source = sourceByUrl.get(q.source_url);
+      const score = Number(q.score);
+      const normalizedKey = sanitizeKey(q.normalized_key ?? '');
+      const questionText = q.question_text?.trim();
+      const rationale = q.rationale?.trim();
+
+      if (
+        !questionText ||
+        !normalizedKey ||
+        !source ||
+        q.source !== source ||
+        !Number.isInteger(score) ||
+        score < 1 ||
+        score > 100 ||
+        !rationale
+      ) {
+        return [];
+      }
+
+      return [{
+        question_text: questionText,
+        normalized_key: normalizedKey,
+        source,
+        source_url: q.source_url,
+        score,
+        rationale,
+      }];
+    });
 
     // Prevent Postgres upsert crash if Gemini outputs duplicate normalized_key in one batch
     const rows = Array.from(

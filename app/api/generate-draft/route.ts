@@ -187,30 +187,60 @@ Return strict JSON:
     // --- Finding #8: Validate required draft fields from Gemini ---
     if (
       !draft.page_title?.trim() ||
+      draft.page_title.trim().length > 60 ||
+      !draft.meta_description?.trim() ||
+      draft.meta_description.trim().length > 155 ||
+      !draft.image_alt_text?.trim() ||
       !draft.body_markdown?.trim() ||
-      !draft.summary?.trim()
+      !draft.summary?.trim() ||
+      !Array.isArray(draft.diagram_steps) ||
+      draft.diagram_steps.length < 3 ||
+      draft.diagram_steps.length > 5 ||
+      !draft.diagram_steps.every((step) => typeof step === 'string' && step.trim()) ||
+      !draft.json_ld ||
+      draft.json_ld['@context'] !== 'https://schema.org' ||
+      draft.json_ld['@type'] !== 'Article'
     ) {
       return NextResponse.json(
         {
           error:
-            'Gemini returned an incomplete draft (missing page_title, summary, or body_markdown). Please try generating again.',
+            'Gemini returned invalid content or metadata. Required: title (max 60 chars), description (max 155 chars), alt text, summary, body, 3–5 diagram steps, and Article JSON-LD.',
         },
         { status: 502 }
       );
     }
     // --- End Finding #8 ---
 
-    // Deterministically restrict cited sources to verified input URLs only
     const allowedSet = new Set(inputUrls);
-    const verifiedSources = (draft.sources ?? []).filter((s) => allowedSet.has(s.url));
-    draft.sources =
-      verifiedSources.length > 0
-        ? verifiedSources
-        : inputUrls.map((url, idx) => ({
-            label: `Verified Source ${idx + 1}`,
-            url,
-            checked_date: today,
-          }));
+    const bodyUrls = draft.body_markdown.match(/https?:\/\/[^\s)>,\]"']+/g) ?? [];
+    const unverifiedBodyUrls = bodyUrls
+      .map((url) => url.replace(/[.,;]+$/, ''))
+      .filter((url) => !allowedSet.has(url));
+    const verifiedSources = Array.isArray(draft.sources)
+      ? draft.sources.filter(
+          (source) =>
+            source &&
+            typeof source.label === 'string' &&
+            allowedSet.has(source.url) &&
+            source.checked_date === today
+        )
+      : [];
+
+    if (unverifiedBodyUrls.length > 0 || verifiedSources.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            'Gemini cited an unverified URL or did not return a source from the verified notes. No draft was saved; retry or correct the source notes.',
+        },
+        { status: 502 }
+      );
+    }
+
+    draft.sources = verifiedSources.map((source) => ({
+      label: source.label.trim() || source.url,
+      url: source.url,
+      checked_date: today,
+    }));
 
     // Sanitize and deduplicate slug in TypeScript
     const baseSlug = sanitizeSlug(draft.slug || q.normalized_key || q.question_text);

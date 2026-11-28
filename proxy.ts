@@ -10,7 +10,7 @@ const ADMIN_COOKIE = 'atlas_admin_session';
  * 2. Enforces same-origin Origin header checks on state-changing requests
  *    to defend against CSRF alongside SameSite=Lax cookies.
  */
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const cookie = req.cookies.get(ADMIN_COOKIE)?.value;
   if (!cookie) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -41,5 +41,8 @@ export const config = {
     '/api/collect-questions',
     '/api/generate-draft',
     '/api/send-review',
+    '/api/admin/social/posts',
+    '/api/admin/social/replies',
+    '/api/admin/metrics',
   ],
 };
