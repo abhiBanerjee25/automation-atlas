@@ -12,10 +12,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" data-section="automation">
       <head>
-        <link rel="preconnect" href="[https://fonts.googleapis.com](https://fonts.googleapis.com)" />
-        <link rel="preconnect" href="[https://fonts.gstatic.com](https://fonts.gstatic.com)" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="[https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700&family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&display=swap](https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700&family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&display=swap)"
+          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700&family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&display=swap"
           rel="stylesheet"
         />
         <link rel="stylesheet" href="/tokens.css" />
@@ -29,11 +29,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <path d="M5 0 L10 5 L5 10 L0 5 Z" fill="#F4C430" />
             </svg>
             <span>Owned and run by Vyohm AI Private Limited.</span>
-            <a href="[https://aiatlasindia.com/disclosures/](https://aiatlasindia.com/disclosures/)">Ownership and disclosures</a>
+            <a href="https://aiatlasindia.com/disclosures/">Ownership and disclosures</a>
           </div>
           <div className="atlas-header__bar">
             <div className="atlas-header__lockup">
-              <a className="atlas-header__brand" href="[https://aiatlasindia.com/](https://aiatlasindia.com/)">
+              <a className="atlas-header__brand" href="https://aiatlasindia.com/">
                 <svg aria-hidden="true" width="34" height="34" viewBox="0 0 32 32">
                   <g fill="none" stroke="#0F1B2D" strokeWidth="2">
                     <rect x="1.5" y="1.5" width="29" height="29" />
@@ -50,11 +50,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </a>
             </div>
             <nav className="atlas-header__nav" aria-label="Main">
-              <a href="[https://aiatlasindia.com/#sections](https://aiatlasindia.com/#sections)">Sections</a>
-              <a href="[https://aiatlasindia.com/providers/](https://aiatlasindia.com/providers/)">Providers</a>
-              <a href="[https://aiatlasindia.com/how-we-evaluate/](https://aiatlasindia.com/how-we-evaluate/)">How we evaluate</a>
-              <a href="[https://aiatlasindia.com/editorial-policy/](https://aiatlasindia.com/editorial-policy/)">Editorial policy</a>
-              <a className="atlas-header__contact" href="[https://aiatlasindia.com/contact/](https://aiatlasindia.com/contact/)">
+              <a href="https://aiatlasindia.com/#sections">Sections</a>
+              <a href="https://aiatlasindia.com/providers/">Providers</a>
+              <a href="https://aiatlasindia.com/how-we-evaluate/">How we evaluate</a>
+              <a href="https://aiatlasindia.com/editorial-policy/">Editorial policy</a>
+              <a className="atlas-header__contact" href="https://aiatlasindia.com/contact/">
                 Contact
               </a>
             </nav>
@@ -73,11 +73,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </svg>
               </summary>
               <nav aria-label="Main menu">
-                <a href="[https://aiatlasindia.com/#sections](https://aiatlasindia.com/#sections)">Sections</a>
-                <a href="[https://aiatlasindia.com/providers/](https://aiatlasindia.com/providers/)">Providers</a>
-                <a href="[https://aiatlasindia.com/how-we-evaluate/](https://aiatlasindia.com/how-we-evaluate/)">How we evaluate</a>
-                <a href="[https://aiatlasindia.com/editorial-policy/](https://aiatlasindia.com/editorial-policy/)">Editorial policy</a>
-                <a href="[https://aiatlasindia.com/contact/](https://aiatlasindia.com/contact/)">Contact</a>
+                <a href="https://aiatlasindia.com/#sections">Sections</a>
+                <a href="https://aiatlasindia.com/providers/">Providers</a>
+                <a href="https://aiatlasindia.com/how-we-evaluate/">How we evaluate</a>
+                <a href="https://aiatlasindia.com/editorial-policy/">Editorial policy</a>
+                <a href="https://aiatlasindia.com/contact/">Contact</a>
               </nav>
             </details>
           </div>
@@ -133,19 +133,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <nav className="atlas-footer__col" aria-label="The guide">
                 <h2 className="atlas-footer__label">The guide</h2>
                 <ul>
-                  <li><a href="[https://aiatlasindia.com/providers/](https://aiatlasindia.com/providers/)">Provider index</a></li>
-                  <li><a href="[https://aiatlasindia.com/how-we-evaluate/](https://aiatlasindia.com/how-we-evaluate/)">How we evaluate</a></li>
-                  <li><a href="[https://aiatlasindia.com/editorial-policy/](https://aiatlasindia.com/editorial-policy/)">Editorial policy</a></li>
-                  <li><a href="[https://aiatlasindia.com/reviewers/](https://aiatlasindia.com/reviewers/)">Reviewers</a></li>
+                  <li><a href="https://aiatlasindia.com/providers/">Provider index</a></li>
+                  <li><a href="https://aiatlasindia.com/how-we-evaluate/">How we evaluate</a></li>
+                  <li><a href="https://aiatlasindia.com/editorial-policy/">Editorial policy</a></li>
+                  <li><a href="https://aiatlasindia.com/reviewers/">Reviewers</a></li>
                 </ul>
               </nav>
               <nav className="atlas-footer__col" aria-label="The site">
                 <h2 className="atlas-footer__label">The site</h2>
                 <ul>
-                  <li><a href="[https://aiatlasindia.com/disclosures/](https://aiatlasindia.com/disclosures/)">Ownership and disclosures</a></li>
-                  <li><a href="[https://aiatlasindia.com/contact/](https://aiatlasindia.com/contact/)">Contact</a></li>
-                  <li><a href="[https://aiatlasindia.com/privacy/](https://aiatlasindia.com/privacy/)">Privacy</a></li>
-                  <li><a href="[https://aiatlasindia.com/kit/](https://aiatlasindia.com/kit/)">Section kit</a></li>
+                  <li><a href="https://aiatlasindia.com/disclosures/">Ownership and disclosures</a></li>
+                  <li><a href="https://aiatlasindia.com/contact/">Contact</a></li>
+                  <li><a href="https://aiatlasindia.com/privacy/">Privacy</a></li>
+                  <li><a href="https://aiatlasindia.com/kit/">Section kit</a></li>
                 </ul>
               </nav>
             </div>

@@ -4,8 +4,18 @@ import {
   createAdminCookieValue,
   verifyAdminPassword,
 } from '@/lib/auth';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(req: Request) {
+  const ip = getClientIp(req);
+  const limit = checkRateLimit(`admin-login:${ip}`, 5, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: `Too many login attempts. Try again in ${limit.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+    );
+  }
+
   try {
     const { password } = (await req.json()) as { password?: string };
     if (!verifyAdminPassword(password ?? '')) {

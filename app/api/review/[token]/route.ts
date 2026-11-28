@@ -19,6 +19,12 @@ type AnswerContent = {
   json_ld?: Record<string, unknown>;
 };
 
+function sanitizeSourceUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
+
 export async function POST(
   req: Request,
   context: { params: Promise<{ token: string }> }
@@ -60,7 +66,7 @@ export async function POST(
 
     if (action === 'rejected') {
       const now = new Date().toISOString();
-      const { error: rejErr } = await supabase
+      const { data: updated, error: rejErr } = await supabase
         .from('answers')
         .update({
           status: 'rejected',
@@ -69,9 +75,18 @@ export async function POST(
           published_at: null,
           review_token_used_at: now,
         })
-        .eq('id', row.id);
+        .eq('id', row.id)
+        .is('review_token_used_at', null)
+        .select('id')
+        .maybeSingle();
 
       if (rejErr) throw rejErr;
+      if (!updated) {
+        return NextResponse.json(
+          { error: 'This single-use review link has already been submitted.' },
+          { status: 410 }
+        );
+      }
       return NextResponse.json({ ok: true, status: 'rejected', slug: row.slug });
     }
 
@@ -94,6 +109,19 @@ export async function POST(
     const baseDraft = (row.ai_draft ?? {}) as AnswerContent;
     const candidate = (body.final_version ?? baseDraft) as AnswerContent;
 
+    const rawSources = Array.isArray(candidate.sources) ? candidate.sources : baseDraft.sources ?? [];
+    const safeSources = rawSources
+      .map((s) => {
+        const safeUrl = sanitizeSourceUrl(s?.url);
+        if (!safeUrl) return null;
+        return {
+          label: String(s.label || safeUrl).trim(),
+          url: safeUrl,
+          checked_date: String(s.checked_date || '').trim(),
+        };
+      })
+      .filter((s): s is SourceItem => s !== null);
+
     const finalContent: AnswerContent = {
       slug: row.slug,
       page_title: (candidate.page_title || '').trim(),
@@ -104,9 +132,9 @@ export async function POST(
         : baseDraft.diagram_steps ?? [],
       summary: (candidate.summary || '').trim(),
       body_markdown: (candidate.body_markdown || '').trim(),
-      sources: Array.isArray(candidate.sources) ? candidate.sources : baseDraft.sources ?? [],
+      sources: safeSources,
       json_ld:
-        candidate.json_ld && typeof candidate.json_ld === 'object'
+        candidate.json_ld && typeof candidate.json_ld === 'object' && !Array.isArray(candidate.json_ld)
           ? candidate.json_ld
           : baseDraft.json_ld ?? {
               '@context': 'https://schema.org',
@@ -129,7 +157,7 @@ export async function POST(
     }
 
     const now = new Date().toISOString();
-    const { error: pubErr } = await supabase
+    const { data: updated, error: pubErr } = await supabase
       .from('answers')
       .update({
         status: action,
@@ -139,12 +167,30 @@ export async function POST(
         published_at: row.published_at ?? now,
         review_token_used_at: now,
       })
-      .eq('id', row.id);
+      .eq('id', row.id)
+      .is('review_token_used_at', null)
+      .select('id')
+      .maybeSingle();
 
-    if (pubErr) throw pubErr;
+    if (pubErr) {
+      if (pubErr.message?.includes('maximum 20')) {
+        return NextResponse.json(
+          { error: 'Publishing cap reached: maximum 20 answers allowed in total.' },
+          { status: 400 }
+        );
+      }
+      throw pubErr;
+    }
+    if (!updated) {
+      return NextResponse.json(
+        { error: 'This single-use review link has already been submitted.' },
+        { status: 410 }
+      );
+    }
 
     return NextResponse.json({ ok: true, status: action, slug: row.slug });
   } catch (err) {
-    return NextResponse.json({ error: String(err) }, { status: 500 });
+    console.error('[review] Error:', err);
+    return NextResponse.json({ error: 'Unable to process review submission.' }, { status: 500 });
   }
 }

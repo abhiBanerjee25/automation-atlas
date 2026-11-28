@@ -4,7 +4,7 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const base = '[https://automation.aiatlasindia.com](https://automation.aiatlasindia.com)';
+  const base = 'https://automation.aiatlasindia.com';
   let answerUrls: MetadataRoute.Sitemap = [];
 
   try {

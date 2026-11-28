@@ -27,9 +27,39 @@ function sanitizeSlug(raw: string): string {
   return cleaned || `answer-${Date.now()}`;
 }
 
+function isAllowedExternalUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      host === '[::1]'
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function extractUrls(text: string): string[] {
   const matches = text.match(/https?:\/\/[^\s)>,\]"']+/g) ?? [];
-  return Array.from(new Set(matches.map((u) => u.replace(/[.,;]+$/, ''))));
+  return Array.from(
+    new Set(
+      matches
+        .map((u) => u.replace(/[.,;]+$/, ''))
+        .filter(isAllowedExternalUrl)
+    )
+  );
 }
 
 async function checkUrlReachable(url: string): Promise<boolean> {
@@ -103,6 +133,25 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Question not found' }, { status: 404 });
     }
 
+    // --- Finding #1: Prevent duplicate drafts for the same question ---
+    const { data: existingDraft } = await supabase
+      .from('answers')
+      .select('id, slug, status')
+      .eq('question_id', q.id)
+      .in('status', ['draft', 'sent_for_review'])
+      .maybeSingle();
+
+    if (existingDraft) {
+      return NextResponse.json(
+        {
+          error: `A draft already exists for this question (status: ${existingDraft.status}, slug: ${existingDraft.slug}). Use the existing draft or ask the expert to reject it first.`,
+          existingAnswer: existingDraft,
+        },
+        { status: 409 }
+      );
+    }
+    // --- End Finding #1 ---
+
     const today = new Date().toISOString().slice(0, 10);
     const prompt = `
 You are drafting a buying-guide answer for AI Atlas India (Automation section: automation.aiatlasindia.com).
@@ -134,6 +183,22 @@ Return strict JSON:
 }`;
 
     const draft = await callGeminiJSON<DraftPayload>(prompt);
+
+    // --- Finding #8: Validate required draft fields from Gemini ---
+    if (
+      !draft.page_title?.trim() ||
+      !draft.body_markdown?.trim() ||
+      !draft.summary?.trim()
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'Gemini returned an incomplete draft (missing page_title, summary, or body_markdown). Please try generating again.',
+        },
+        { status: 502 }
+      );
+    }
+    // --- End Finding #8 ---
 
     // Deterministically restrict cited sources to verified input URLs only
     const allowedSet = new Set(inputUrls);
@@ -174,7 +239,15 @@ Return strict JSON:
       .select()
       .single();
 
-    if (saveErr) throw saveErr;
+    if (saveErr) {
+      if (saveErr.code === '23505') {
+        return NextResponse.json(
+          { error: 'A draft or slug conflict occurred due to a concurrent request. Refresh and try again.' },
+          { status: 409 }
+        );
+      }
+      throw saveErr;
+    }
 
     await supabase.from('questions').update({ status: 'drafted' }).eq('id', q.id);
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type QuestionRow = {
   id: string;
@@ -51,6 +51,10 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
   const [expertContext, setExpertContext] = useState('');
   const [diffAnswerId, setDiffAnswerId] = useState<string | null>(null);
 
+  // Finding #1: Synchronous ref guard prevents concurrent operations
+  // within the same React render cycle (setBusy alone is async and defeatable).
+  const operationLockRef = useRef(false);
+
   async function loadData() {
     const res = await fetch('/api/admin/data');
     if (res.status === 401) {
@@ -92,6 +96,8 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
   }
 
   async function handleCollect() {
+    if (operationLockRef.current) return;
+    operationLockRef.current = true;
     setBusy(true);
     setStatusMsg('Collecting from Hacker News + Stack Exchange and ranking with Gemini...');
     try {
@@ -111,6 +117,7 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
       }
     } finally {
       setBusy(false);
+      operationLockRef.current = false;
     }
   }
 
@@ -120,6 +127,8 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
       setStatusMsg('Select a question from the list first.');
       return;
     }
+    if (operationLockRef.current) return;
+    operationLockRef.current = true;
     setBusy(true);
     setStatusMsg('Verifying source URLs (HTTP 200) and drafting grounded answer with Gemini...');
     try {
@@ -145,27 +154,31 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
       }
     } finally {
       setBusy(false);
+      operationLockRef.current = false;
     }
   }
 
-  async function handleSendToExpert(answerId: string) {
+  async function handleSendToExpert(answerId: string, resend = false) {
+    if (operationLockRef.current) return;
+    operationLockRef.current = true;
     setBusy(true);
-    setStatusMsg('Sending single-use review link via Gmail SMTP...');
+    setStatusMsg('Sending new single-use review link via Gmail SMTP...');
     try {
       const res = await fetch('/api/send-review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ answer_id: answerId }),
+        body: JSON.stringify({ answer_id: answerId, resend }),
       });
       const data = await res.json();
       if (!res.ok) {
         setStatusMsg(`Email Error: ${data.error}`);
       } else {
-        setStatusMsg(`Review email sent. Link: ${data.reviewUrl}`);
+        setStatusMsg('Review email sent to expert (new single-use link issued).');
         await loadData();
       }
     } finally {
       setBusy(false);
+      operationLockRef.current = false;
     }
   }
 
@@ -204,6 +217,9 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
 
   const selectedQ = questions.find((q) => q.id === selectedQuestionId);
   const activeDiff = answers.find((a) => a.id === diffAnswerId) ?? null;
+  const publishedCount = answers.filter(
+    (a) => a.status === 'approved' || a.status === 'edited'
+  ).length;
 
   return (
     <section className="atlas-container">
@@ -307,7 +323,7 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
               <p style={{ margin: '6px 0', font: 'var(--atlas-small)' }}>{q.rationale}</p>
               <small style={{ color: 'var(--atlas-muted)' }}>
                 Source: {q.source} · Status: {q.status}{' '}
-                {q.source_url && (
+                {q.source_url && /^https?:\/\//i.test(q.source_url) && (
                   <>
                     ·{' '}
                     <a href={q.source_url} target="_blank" rel="noopener noreferrer">
@@ -381,7 +397,9 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
 
       {/* Level 4: Drafts, Expert Dispatch & Before/After Diff */}
       <div style={{ border: 'var(--atlas-border)', padding: 20, marginTop: 28 }}>
-        <h2 style={{ marginTop: 0 }}>3. Level 4 — Drafts, Expert Gate &amp; Diff ({answers.length})</h2>
+        <h2 style={{ marginTop: 0 }}>
+          3. Level 4 — Drafts, Expert Gate &amp; Diff ({answers.length}) · Published: {publishedCount}/20
+        </h2>
         {answers.length === 0 ? (
           <p style={{ color: 'var(--atlas-muted)' }}>No drafts generated yet.</p>
         ) : (
@@ -429,19 +447,31 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
                     <button
                       type="button"
-                      disabled={busy}
-                      onClick={() => handleSendToExpert(a.id)}
+                      disabled={busy || isPublished || a.status === 'rejected'}
+                      onClick={() => handleSendToExpert(a.id, a.status === 'sent_for_review')}
                       style={{
                         padding: '6px 12px',
-                        background: 'var(--atlas-ink)',
+                        background:
+                          isPublished || a.status === 'rejected'
+                            ? 'var(--atlas-muted)'
+                            : 'var(--atlas-ink)',
                         color: 'var(--atlas-paper)',
                         border: 'none',
                         fontSize: 13,
                         fontWeight: 600,
-                        cursor: 'pointer',
+                        cursor:
+                          busy || isPublished || a.status === 'rejected'
+                            ? 'not-allowed'
+                            : 'pointer',
                       }}
                     >
-                      Send to Expert
+                      {isPublished
+                        ? 'Published ✓'
+                        : a.status === 'rejected'
+                          ? 'Rejected'
+                          : a.status === 'sent_for_review'
+                            ? 'Resend to Expert'
+                            : 'Send to Expert'}
                     </button>
                     <button
                       type="button"

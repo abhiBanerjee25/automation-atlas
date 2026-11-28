@@ -135,16 +135,23 @@ export default async function AnswerPage({
         <section style={{ marginTop: 28 }}>
           <h2 style={{ font: 'var(--atlas-h3)', marginBottom: 8 }}>Sources &amp; Dates Checked</h2>
           <ul style={{ paddingLeft: 20 }}>
-            {content.sources.map((src, idx) => (
-              <li key={`${src.url}-${idx}`} style={{ marginBottom: 6 }}>
-                <a href={src.url} target="_blank" rel="noopener noreferrer">
-                  {src.label || src.url}
-                </a>{' '}
-                <small style={{ color: 'var(--atlas-muted)' }}>
-                  (Checked: {src.checked_date})
-                </small>
-              </li>
-            ))}
+            {content.sources.map((src, idx) => {
+              const isSafeHref = typeof src.url === 'string' && /^https?:\/\//i.test(src.url);
+              return (
+                <li key={`${src.url}-${idx}`} style={{ marginBottom: 6 }}>
+                  {isSafeHref ? (
+                    <a href={src.url} target="_blank" rel="noopener noreferrer">
+                      {src.label || src.url}
+                    </a>
+                  ) : (
+                    <span>{src.label || src.url}</span>
+                  )}{' '}
+                  <small style={{ color: 'var(--atlas-muted)' }}>
+                    (Checked: {src.checked_date})
+                  </small>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

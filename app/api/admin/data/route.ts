@@ -16,9 +16,12 @@ export async function GET() {
         .order('score', { ascending: false })
         .order('created_at', { ascending: false })
         .limit(40),
+      // Finding #13: Explicit column list — excludes review_token from admin payload
       supabase
         .from('answers')
-        .select('*')
+        .select(
+          'id, question_id, question, slug, status, ai_draft, final_version, expert_name, expert_notes, reviewed_at, published_at, created_at'
+        )
         .order('created_at', { ascending: false })
         .limit(40),
     ]);

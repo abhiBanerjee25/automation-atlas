@@ -45,7 +45,7 @@ export default async function HomePage() {
         </a>
         <a
           className="about-link"
-          href="[https://bsky.app/profile/aiatlas-automation.bsky.social](https://bsky.app/profile/aiatlas-automation.bsky.social)"
+          href="https://bsky.app/profile/aiatlas-automation.bsky.social"
           rel="noopener noreferrer"
         >
           Bluesky updates: @aiatlas-automation.bsky.social (automated) &rarr;

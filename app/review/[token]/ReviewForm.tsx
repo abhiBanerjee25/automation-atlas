@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 type SourceItem = {
   label: string;
@@ -43,8 +43,11 @@ export default function ReviewForm({
   const [resultMsg, setResultMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const submitLockRef = useRef(false);
 
   async function submitDecision(action: 'approved' | 'edited' | 'rejected') {
+    if (submitLockRef.current || submitted) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     setErrorMsg('');
     setResultMsg('');
@@ -55,6 +58,7 @@ export default function ReviewForm({
     } catch {
       setErrorMsg('Structured data (JSON-LD) is not valid JSON.');
       setSubmitting(false);
+      submitLockRef.current = false;
       return;
     }
 
@@ -89,8 +93,11 @@ export default function ReviewForm({
           );
         }
       }
+    } catch {
+      setErrorMsg('Network error while submitting review. Please try again.');
     } finally {
       setSubmitting(false);
+      submitLockRef.current = false;
     }
   }
 
