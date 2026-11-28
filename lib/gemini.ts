@@ -2,7 +2,7 @@ export async function callGeminiJSON<T>(prompt: string, modelOverride?: string):
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('Missing GEMINI_API_KEY');
 
-  const model = modelOverride || process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+  const model = modelOverride || process.env.GEMINI_MODEL || 'gemini-2.0-flash-lite';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const requestBody = JSON.stringify({
     contents: [{ parts: [{ text: prompt }] }],
@@ -11,8 +11,8 @@ export async function callGeminiJSON<T>(prompt: string, modelOverride?: string):
 
   let lastError: Error | null = null;
 
-  // Retry once on JSON parse failure (Gemini is non-deterministic)
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // Retry up to twice on JSON parse failure (Gemini is non-deterministic)
+  for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
@@ -38,11 +38,11 @@ export async function callGeminiJSON<T>(prompt: string, modelOverride?: string):
       return JSON.parse(cleaned) as T;
     } catch {
       lastError = new Error(
-        `Gemini returned invalid JSON (attempt ${attempt + 1}/2). Preview: ${cleaned.slice(0, 200)}`
+        `Gemini returned invalid JSON (attempt ${attempt + 1}/3). Preview: ${cleaned.slice(0, 200)}`
       );
-      if (attempt === 0) continue;
+      if (attempt < 2) continue;
     }
   }
 
-  throw lastError ?? new Error('Gemini JSON call failed after 2 attempts');
+  throw lastError ?? new Error('Gemini JSON call failed after 3 attempts');
 }

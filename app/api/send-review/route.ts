@@ -205,11 +205,13 @@ export async function POST(req: Request) {
       ok: true,
       expiresAt,
       status: 'sent_for_review',
+      answerId: answer.id,
     });
   } catch (err) {
     console.error('[send-review] Error:', err);
+    console.error('[send-review] Error:', err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to send review email' },
+      { error: 'Failed to send review email. Please check server logs.' },
       { status: 500 }
     );
   }

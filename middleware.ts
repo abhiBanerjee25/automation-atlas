@@ -4,13 +4,13 @@ import type { NextRequest } from 'next/server';
 const ADMIN_COOKIE = 'atlas_admin_session';
 
 /**
- * Next.js 16 Proxy:
+ * Next.js Edge Middleware:
  * 1. Rejects unauthenticated requests to admin-only routes before invoking
  *    route handlers (saves serverless cold-start cost).
  * 2. Enforces same-origin Origin header checks on state-changing requests
  *    to defend against CSRF alongside SameSite=Lax cookies.
  */
-export function proxy(req: NextRequest) {
+export function middleware(req: NextRequest) {
   const cookie = req.cookies.get(ADMIN_COOKIE)?.value;
   if (!cookie) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

@@ -1,6 +1,13 @@
+import type { Metadata } from 'next';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'AI automation for small businesses | AI Atlas India',
+  description:
+    'Expert-reviewed answers on AI automation and agent tools for small businesses in India. Every answer is drafted with AI and reviewed by a real expert.',
+};
 
 type AnswerRow = {
   id: string;
@@ -46,6 +53,7 @@ export default async function HomePage() {
         <a
           className="about-link"
           href="https://bsky.app/profile/aiatlas-automation.bsky.social"
+          target="_blank"
           rel="noopener noreferrer"
         >
           Bluesky updates: @aiatlas-automation.bsky.social (automated) &rarr;

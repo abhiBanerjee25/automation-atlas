@@ -52,15 +52,30 @@ export default function ReviewForm({
     setErrorMsg('');
     setResultMsg('');
 
+    
     let parsedJsonLd: Record<string, unknown> | undefined;
-    try {
-      parsedJsonLd = JSON.parse(jsonLdText) as Record<string, unknown>;
-    } catch {
-      setErrorMsg('Structured data (JSON-LD) is not valid JSON.');
-      setSubmitting(false);
-      submitLockRef.current = false;
-      return;
+
+    if (action === 'edited') {
+      try {
+        const parsed: unknown = JSON.parse(jsonLdText);
+
+        if (
+          !parsed ||
+          typeof parsed !== 'object' ||
+          Array.isArray(parsed)
+        ) {
+          throw new Error('JSON-LD must be a JSON object.');
+        }
+
+        parsedJsonLd = parsed as Record<string, unknown>;
+      } catch {
+        setErrorMsg('Structured data (JSON-LD) must be a valid JSON object.');
+        setSubmitting(false);
+        submitLockRef.current = false;
+        return;
+      }
     }
+
 
     try {
       const res = await fetch(`/api/review/${encodeURIComponent(token)}`, {
@@ -69,15 +84,20 @@ export default function ReviewForm({
         body: JSON.stringify({
           action,
           expert_notes: expertNotes,
-          final_version: {
-            ...initialDraft,
-            page_title: pageTitle,
-            meta_description: metaDesc,
-            image_alt_text: altText,
-            summary,
-            body_markdown: bodyMarkdown,
-            json_ld: parsedJsonLd,
-          },
+          final_version:
+            action === 'approved'
+              ? initialDraft
+              : action === 'rejected'
+                ? undefined
+                : {
+                    ...initialDraft,
+                    page_title: pageTitle,
+                    meta_description: metaDesc,
+                    image_alt_text: altText,
+                    summary,
+                    body_markdown: bodyMarkdown,
+                    json_ld: parsedJsonLd ?? initialDraft.json_ld,
+                  },
         }),
       });
       const data = await res.json();

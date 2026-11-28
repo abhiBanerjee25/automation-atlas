@@ -7,7 +7,7 @@ export default function WorkflowDiagram({
 }) {
   const safeSteps =
     steps && steps.length > 0
-      ? steps.slice(0, 4)
+      ? steps.slice(0, 5)
       : ['Question Discovered', 'Grounded Draft', 'Expert Review', 'Published Answer'];
 
   return (
@@ -22,9 +22,9 @@ export default function WorkflowDiagram({
       <svg
         role="img"
         aria-label={altText}
-        viewBox="0 0 800 110"
+        viewBox={`0 0 ${16 + safeSteps.length * 195} 110`}
         width="100%"
-        style={{ display: 'block', maxWidth: 800, height: 'auto' }}
+        style={{ display: 'block', maxWidth: 16 + safeSteps.length * 195, height: 'auto' }}
       >
         <title>{altText}</title>
         {safeSteps.map((label, idx) => {

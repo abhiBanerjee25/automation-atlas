@@ -53,6 +53,7 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid review token' }, { status: 404 });
     }
 
+
     if (row.review_token_used_at) {
       return NextResponse.json(
         { error: 'This single-use review link has already been submitted.' },
@@ -60,9 +61,26 @@ export async function POST(
       );
     }
 
-    if (row.review_token_expires_at && new Date(row.review_token_expires_at).getTime() < Date.now()) {
-      return NextResponse.json({ error: 'This review link has expired.' }, { status: 410 });
+    // Only answers currently awaiting expert review can use this token.
+    if (row.status !== 'sent_for_review') {
+      return NextResponse.json(
+        { error: 'This answer is not awaiting review.' },
+        { status: 410 }
+      );
     }
+
+    // Missing, invalid, or expired expiry dates must not be accepted.
+    const expiryTime = row.review_token_expires_at
+      ? new Date(row.review_token_expires_at).getTime()
+      : NaN;
+
+    if (!Number.isFinite(expiryTime) || expiryTime <= Date.now()) {
+      return NextResponse.json(
+        { error: 'This review link has expired or is invalid.' },
+        { status: 410 }
+      );
+    }
+
 
     if (action === 'rejected') {
       const now = new Date().toISOString();
