@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 type SourceItem = {
@@ -29,6 +30,15 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ token: string }> }
 ) {
+  const ip = getClientIp(req);
+  const limit = checkRateLimit(`review-submit:${ip}`, 15, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: `Too many review requests. Try again in ${limit.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+    );
+  }
+
   try {
     const { token } = await context.params;
     const body = (await req.json()) as {
@@ -124,8 +134,8 @@ export async function POST(
       );
     }
 
-    const baseDraft = (row.ai_draft ?? {}) as AnswerContent;
-    const candidate = (body.final_version ?? baseDraft) as AnswerContent;
+    const baseDraft = (row.final_version ?? row.ai_draft ?? {}) as AnswerContent;
+    const candidate = (action === 'approved' ? baseDraft : (body.final_version ?? baseDraft)) as AnswerContent;
 
     const rawSources = Array.isArray(candidate.sources) ? candidate.sources : baseDraft.sources ?? [];
     const safeSources = rawSources
@@ -166,12 +176,47 @@ export async function POST(
       !finalContent.page_title ||
       !finalContent.meta_description ||
       !finalContent.image_alt_text ||
+      !finalContent.summary ||
       !finalContent.body_markdown
     ) {
       return NextResponse.json(
-        { error: 'page_title, meta_description, image_alt_text, and body_markdown are required.' },
+        { error: 'page_title, meta_description, image_alt_text, summary, and body_markdown are required.' },
         { status: 400 }
       );
+    }
+
+    if (action === 'edited') {
+      if (finalContent.page_title.length > 60) {
+        return NextResponse.json(
+          { error: 'SEO Page Title must be 60 characters or fewer.' },
+          { status: 400 }
+        );
+      }
+      if (finalContent.meta_description.length > 155) {
+        return NextResponse.json(
+          { error: 'SEO Meta Description must be 155 characters or fewer.' },
+          { status: 400 }
+        );
+      }
+      if (
+        finalContent.sources.length === 0 ||
+        finalContent.sources.some((s) => !s.checked_date)
+      ) {
+        return NextResponse.json(
+          { error: 'At least one valid source URL with a checked date is required.' },
+          { status: 400 }
+        );
+      }
+      if (
+        !finalContent.json_ld ||
+        finalContent.json_ld['@context'] !== 'https://schema.org' ||
+        finalContent.json_ld['@type'] !== 'Article'
+      ) {
+        return NextResponse.json(
+          { error: 'Structured data (JSON-LD) must include "@context": "https://schema.org" and "@type": "Article".' },
+          { status: 400 }
+        );
+      }
     }
 
     const now = new Date().toISOString();

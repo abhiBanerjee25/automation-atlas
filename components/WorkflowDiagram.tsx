@@ -49,7 +49,7 @@ export default function WorkflowDiagram({
                 fontSize="13"
                 fontWeight="600"
               >
-                {label.slice(0, 24)}
+                {label.length > 20 ? `${label.slice(0, 19)}…` : label}
               </text>
               {idx < safeSteps.length - 1 && (
                 <line

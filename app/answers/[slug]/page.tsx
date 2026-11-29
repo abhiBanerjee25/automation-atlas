@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
@@ -24,16 +25,25 @@ type AnswerContent = {
   json_ld?: Record<string, unknown>;
 };
 
-async function getPublishedAnswer(slug: string) {
-  const supabase = getSupabaseAdmin();
-  const { data } = await supabase
-    .from('answers')
-    .select('*')
-    .eq('slug', slug)
-    .in('status', ['approved', 'edited'])
-    .maybeSingle();
-  return data;
-}
+const getPublishedAnswer = cache(async (slug: string) => {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('answers')
+      .select('*')
+      .eq('slug', slug)
+      .in('status', ['approved', 'edited'])
+      .maybeSingle();
+    if (error) {
+      console.error('[answers/[slug]] Query failed:', error);
+      return null;
+    }
+    return data;
+  } catch (err) {
+    console.error('[answers/[slug]] Unexpected error:', err);
+    return null;
+  }
+});
 
 export async function generateMetadata({
   params,
@@ -94,7 +104,7 @@ export default async function AnswerPage({
           paddingBottom: 12,
         }}
       >
-        Drafted with AI · Reviewed by <strong>{row.expert_name || 'Mr. Mayukh Chatterjee'}</strong>
+        Drafted with AI · Reviewed by <strong>{row.expert_name || 'Independent Reviewer'}</strong>
         {row.reviewed_at
           ? ` on ${new Date(row.reviewed_at).toLocaleDateString('en-IN', {
               day: '2-digit',
@@ -126,7 +136,7 @@ export default async function AnswerPage({
             background: 'var(--atlas-sea)',
           }}
         >
-          <strong>Reviewer Note ({row.expert_name || 'Mr. Mayukh Chatterjee'}):</strong>
+          <strong>Reviewer Note ({row.expert_name || 'Independent Reviewer'}):</strong>
           <p style={{ margin: '6px 0 0' }}>{row.expert_notes}</p>
         </div>
       )}

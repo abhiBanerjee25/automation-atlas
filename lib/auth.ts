@@ -8,21 +8,26 @@ function computeHmac(secret: string, data: string): string {
   return crypto.createHmac('sha256', secret).update(data).digest('hex');
 }
 
+function sha256Digest(value: string): Buffer {
+  return crypto.createHash('sha256').update(value).digest();
+}
+
+function getSessionSecret(): string | undefined {
+  return process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD;
+}
+
 export function verifyAdminPassword(input: string): boolean {
   const secret = process.env.ADMIN_PASSWORD;
   if (!secret || !input) return false;
-  const a = Buffer.from(input);
-  const b = Buffer.from(secret);
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  return crypto.timingSafeEqual(sha256Digest(input), sha256Digest(secret));
 }
 
 export function verifyBearerSecret(req: Request, secret: string): boolean {
   const authorization = req.headers.get('authorization');
   if (!authorization?.startsWith('Bearer ')) return false;
-  const supplied = Buffer.from(authorization.slice('Bearer '.length));
-  const expected = Buffer.from(secret);
-  return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
+  const supplied = authorization.slice('Bearer '.length);
+  if (!supplied || !secret) return false;
+  return crypto.timingSafeEqual(sha256Digest(supplied), sha256Digest(secret));
 }
 
 /**
@@ -31,7 +36,7 @@ export function verifyBearerSecret(req: Request, secret: string): boolean {
  * Format: `<timestamp>.<hmac(secret, "ai-atlas-admin-v2:<timestamp>")>`
  */
 export function createAdminCookieValue(): string {
-  const secret = process.env.ADMIN_PASSWORD;
+  const secret = getSessionSecret();
   if (!secret) throw new Error('Missing ADMIN_PASSWORD in environment');
   const ts = Date.now().toString();
   const mac = computeHmac(secret, `ai-atlas-admin-v2:${ts}`);
@@ -39,33 +44,29 @@ export function createAdminCookieValue(): string {
 }
 
 function verifyCookieValue(value: string): boolean {
-  const secret = process.env.ADMIN_PASSWORD;
+  const secret = getSessionSecret();
   if (!secret || !value) return false;
 
   const dotIdx = value.indexOf('.');
-  if (dotIdx === -1) {
-    // Legacy static-HMAC cookie: accept during transition period
-    const legacy = computeHmac(secret, 'ai-atlas-india-automation-admin-v1');
-    const a = Buffer.from(value);
-    const b = Buffer.from(legacy);
-    if (a.length !== b.length) return false;
-    return crypto.timingSafeEqual(a, b);
+  if (dotIdx <= 0) {
+    return false;
   }
 
   const ts = value.slice(0, dotIdx);
   const mac = value.slice(dotIdx + 1);
+  if (!/^\d+$/.test(ts) || !mac) {
+    return false;
+  }
 
   // Check server-side expiry (independent of browser cookie maxAge)
-  const loginTime = parseInt(ts, 10);
-  if (isNaN(loginTime) || Date.now() - loginTime > COOKIE_MAX_AGE_SECONDS * 1000) {
+  const loginTime = Number(ts);
+  const ageMs = Date.now() - loginTime;
+  if (!Number.isFinite(loginTime) || ageMs < 0 || ageMs > COOKIE_MAX_AGE_SECONDS * 1000) {
     return false;
   }
 
   const expected = computeHmac(secret, `ai-atlas-admin-v2:${ts}`);
-  const a = Buffer.from(mac);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  return crypto.timingSafeEqual(sha256Digest(mac), sha256Digest(expected));
 }
 
 export async function isAdminAuthenticated(): Promise<boolean> {

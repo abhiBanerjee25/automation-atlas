@@ -31,7 +31,11 @@ function getServiceAccount(): ServiceAccount {
   if (typeof clientEmail !== 'string' || typeof privateKey !== 'string') {
     throw new Error('Google service-account JSON must include client_email and private_key.');
   }
-  return { client_email: clientEmail, private_key: privateKey, token_uri: account.token_uri };
+  return {
+    client_email: clientEmail,
+    private_key: privateKey.replace(/\\n/g, '\n'),
+    token_uri: account.token_uri,
+  };
 }
 
 async function getGoogleAccessToken(): Promise<string> {
@@ -68,7 +72,9 @@ async function getGoogleAccessToken(): Promise<string> {
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
-    throw new Error(`Google OAuth token request failed (${response.status}).`);
+    const errBody = (await response.json().catch(() => null)) as { error_description?: string; error?: string } | null;
+    const detail = errBody?.error_description || errBody?.error || '';
+    throw new Error(`Google OAuth token request failed (${response.status})${detail ? `: ${detail}` : '.'}`);
   }
   const token = (await response.json()) as GoogleTokenResponse;
   if (!token.access_token || !token.expires_in) {
@@ -93,7 +99,9 @@ async function googlePost<T>(url: string, body: unknown): Promise<T> {
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) {
-    throw new Error(`Google reporting request failed (${response.status}).`);
+    const errBody = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+    const detail = errBody?.error?.message || '';
+    throw new Error(`Google reporting request failed (${response.status})${detail ? `: ${detail}` : '.'}`);
   }
   return (await response.json()) as T;
 }
@@ -114,7 +122,7 @@ export async function fetchGa4Metrics() {
     googlePost<{
       rows?: Array<{ metricValues?: Array<{ value?: string }> }>;
     }>(endpoint, {
-      dateRanges: [{ startDate: '28daysAgo', endDate: 'yesterday' }],
+      dateRanges: [{ startDate: '28daysAgo', endDate: 'today' }],
       metrics: [{ name: 'activeUsers' }, { name: 'sessions' }],
     }),
     googlePost<{
@@ -123,7 +131,7 @@ export async function fetchGa4Metrics() {
         metricValues?: Array<{ value?: string }>;
       }>;
     }>(endpoint, {
-      dateRanges: [{ startDate: '28daysAgo', endDate: 'yesterday' }],
+      dateRanges: [{ startDate: '28daysAgo', endDate: 'today' }],
       dimensions: [{ name: 'sessionSource' }, { name: 'sessionMedium' }],
       metrics: [{ name: 'sessions' }],
       limit: '1000',
@@ -156,31 +164,53 @@ export async function fetchSearchConsoleMetrics(siteUrl: string) {
   const startDate = dateDaysAgo(28);
   const endDate = dateDaysAgo(1);
   const endpoint = `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`;
-  const report = await googlePost<{
-    rows?: Array<{
-      keys?: string[];
-      clicks?: number;
-      impressions?: number;
-      ctr?: number;
-      position?: number;
-    }>;
-  }>(endpoint, {
-    startDate,
-    endDate,
-    dimensions: ['query'],
-    rowLimit: 1000,
-    type: 'web',
-  });
 
-  const rows = report.rows ?? [];
+  type SearchRow = {
+    keys?: string[];
+    clicks?: number;
+    impressions?: number;
+    ctr?: number;
+    position?: number;
+  };
+
+  const [totalsReport, queryReport, pageReport] = await Promise.all([
+    googlePost<{ rows?: SearchRow[] }>(endpoint, {
+      startDate,
+      endDate,
+      rowLimit: 1,
+      type: 'web',
+    }),
+    googlePost<{ rows?: SearchRow[] }>(endpoint, {
+      startDate,
+      endDate,
+      dimensions: ['query'],
+      rowLimit: 1000,
+      type: 'web',
+    }),
+    googlePost<{ rows?: SearchRow[] }>(endpoint, {
+      startDate,
+      endDate,
+      dimensions: ['page'],
+      rowLimit: 50,
+      type: 'web',
+    }),
+  ]);
+
+  const queryRows = queryReport.rows ?? [];
+  const pageRows = pageReport.rows ?? [];
+  const totalRow = totalsReport.rows?.[0];
+
   return {
-    clicks: rows.reduce((sum, row) => sum + (row.clicks ?? 0), 0),
-    impressions: rows.reduce((sum, row) => sum + (row.impressions ?? 0), 0),
-    queryRows: rows.slice(0, 100),
+    apiPeriod: { startDate, endDate },
+    clicks: totalRow?.clicks ?? queryRows.reduce((sum, row) => sum + (row.clicks ?? 0), 0),
+    impressions:
+      totalRow?.impressions ?? queryRows.reduce((sum, row) => sum + (row.impressions ?? 0), 0),
+    queryRows: queryRows.slice(0, 100),
+    pageRows: pageRows.slice(0, 50),
     note: 'Generative AI Search Console report data must be imported separately from its manual export.',
   };
 }
 
 export function getMetricsPeriod() {
-  return { start: dateDaysAgo(28), end: dateDaysAgo(1) };
+  return { start: dateDaysAgo(28), end: dateDaysAgo(0) };
 }

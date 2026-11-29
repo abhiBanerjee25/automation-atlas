@@ -4,7 +4,7 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const base = 'https://automation.aiatlasindia.com';
+  const base = (process.env.NEXT_PUBLIC_SITE_URL || 'https://automation.aiatlasindia.com').replace(/\/+$/, '');
   let answerUrls: MetadataRoute.Sitemap = [];
 
   try {
@@ -16,7 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     answerUrls = (data ?? []).map((row) => ({
       url: `${base}/answers/${row.slug}`,
-      lastModified: row.published_at ?? new Date().toISOString(),
+      ...(row.published_at ? { lastModified: row.published_at } : {}),
     }));
   } catch {
     answerUrls = [];

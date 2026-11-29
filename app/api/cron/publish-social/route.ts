@@ -16,6 +16,18 @@ export async function GET(req: Request) {
 
   try {
     const supabase = getSupabaseAdmin();
+    const staleCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { error: recoverError } = await supabase
+      .from('atlas_social_posts')
+      .update({
+        status: 'failed',
+        error: 'Previous publishing attempt timed out or did not complete. Check Bluesky before retrying.',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('status', 'publishing')
+      .lt('updated_at', staleCutoff);
+    if (recoverError) throw recoverError;
+
     const { data: duePosts, error } = await supabase
       .from('atlas_social_posts')
       .select('id, answer_id, body')

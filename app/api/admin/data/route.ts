@@ -34,6 +34,7 @@ export async function GET() {
       answers: aRes.data ?? [],
     });
   } catch (err) {
-    return NextResponse.json({ error: String(err) }, { status: 500 });
+    console.error('[admin/data] Load failed:', err);
+    return NextResponse.json({ error: 'Could not load admin data.' }, { status: 500 });
   }
 }

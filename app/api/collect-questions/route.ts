@@ -23,16 +23,16 @@ async function fetchHackerNews(extraKeywords: string[]): Promise<RawItem[]> {
     queries.map(async (q) => {
       try {
         const res = await fetch(
-          `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&hitsPerPage=8`,
+          `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&tags=story&hitsPerPage=8`,
           { signal: AbortSignal.timeout(8000) }
         );
         if (!res.ok) return [];
         const data = (await res.json()) as {
-          hits?: Array<{ objectID: string; title?: string; story_title?: string }>;
+          hits?: Array<{ objectID: string; title?: string }>;
         };
         return (data.hits ?? [])
           .map((hit) => ({
-            title: hit.title || hit.story_title || '',
+            title: hit.title || '',
             source: 'hacker_news' as const,
             source_url: `https://news.ycombinator.com/item?id=${hit.objectID}`,
           }))
@@ -99,7 +99,7 @@ export async function POST(req: Request) {
       fetchStackExchange(),
     ]);
 
-    const combined = [...hn, ...se].slice(0, 40);
+    const combined = [...hn.slice(0, 20), ...se.slice(0, 20)];
     if (combined.length === 0) {
       return NextResponse.json(
         { error: 'No items returned from Hacker News or Stack Exchange APIs' },
@@ -189,13 +189,31 @@ Return strict JSON:
     }
 
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
+    const { data: draftedRows, error: draftedErr } = await supabase
       .from('questions')
-      .upsert(rows, { onConflict: 'normalized_key' })
-      .select();
+      .select('normalized_key')
+      .eq('status', 'drafted')
+      .in(
+        'normalized_key',
+        rows.map((r) => r.normalized_key)
+      );
+    if (draftedErr) {
+      throw new Error(`Supabase error (${draftedErr.code ?? 'unknown'}): ${draftedErr.message}`);
+    }
 
-    if (error) {
-      throw new Error(`Supabase error (${error.code ?? 'unknown'}): ${error.message}`);
+    const draftedKeys = new Set((draftedRows ?? []).map((r) => r.normalized_key));
+    const upsertRows = rows.filter((r) => !draftedKeys.has(r.normalized_key));
+
+    let data: unknown[] | null = [];
+    if (upsertRows.length > 0) {
+      const res = await supabase
+        .from('questions')
+        .upsert(upsertRows, { onConflict: 'normalized_key' })
+        .select();
+      if (res.error) {
+        throw new Error(`Supabase error (${res.error.code ?? 'unknown'}): ${res.error.message}`);
+      }
+      data = res.data;
     }
 
     return NextResponse.json({
@@ -204,12 +222,10 @@ Return strict JSON:
       questions: data ?? [],
     });
   } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : typeof err === 'object' && err !== null
-          ? JSON.stringify(err)
-          : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[collect-questions] Error:', err);
+    return NextResponse.json(
+      { error: 'Failed to collect and rank questions. Please try again.' },
+      { status: 500 }
+    );
   }
 }

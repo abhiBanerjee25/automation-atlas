@@ -31,17 +31,25 @@ function isAllowedExternalUrl(raw: string): boolean {
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     if (
+      !host ||
       host === 'localhost' ||
       host.endsWith('.local') ||
-      host === '127.0.0.1' ||
+      host.endsWith('.internal') ||
       host === '0.0.0.0' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
       host.startsWith('10.') ||
+      host.startsWith('127.') ||
       host.startsWith('192.168.') ||
       host.startsWith('169.254.') ||
       /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-      host === '[::1]'
+      /^(fc|fd)[0-9a-f]{2}:/i.test(host) ||
+      /^fe80:/i.test(host) ||
+      host.includes('::ffff:') ||
+      /^\d+$/.test(host) ||
+      /^0x[0-9a-f]+$/i.test(host)
     ) {
       return false;
     }
@@ -51,34 +59,57 @@ function isAllowedExternalUrl(raw: string): boolean {
   }
 }
 
+function normalizeUrlForMatch(raw: string): string {
+  return raw.replace(/[`*_.,;:!?]+$/, '').replace(/\/+$/, '');
+}
+
 function extractUrls(text: string): string[] {
   const matches = text.match(/https?:\/\/[^\s)>,\]"']+/g) ?? [];
   return Array.from(
     new Set(
       matches
-        .map((u) => u.replace(/[.,;]+$/, ''))
+        .map((u) => u.replace(/[`*_.,;:!?]+$/, ''))
         .filter(isAllowedExternalUrl)
     )
   );
 }
 
-async function checkUrlReachable(url: string): Promise<boolean> {
-  try {
-    let res = await fetch(url, {
-      method: 'HEAD',
-      redirect: 'follow',
+async function fetchWithValidatedRedirects(
+  initialUrl: string,
+  method: 'HEAD' | 'GET'
+): Promise<Response | null> {
+  let currentUrl = initialUrl;
+  for (let hop = 0; hop < 4; hop++) {
+    if (!isAllowedExternalUrl(currentUrl)) return null;
+    const res = await fetch(currentUrl, {
+      method,
+      redirect: 'manual',
       signal: AbortSignal.timeout(6000),
       headers: { 'User-Agent': 'AIAtlasIndiaLinkChecker/1.0' },
     });
-    if (res.status === 405 || res.status === 403) {
-      res = await fetch(url, {
-        method: 'GET',
-        redirect: 'follow',
-        signal: AbortSignal.timeout(6000),
-        headers: { 'User-Agent': 'AIAtlasIndiaLinkChecker/1.0' },
-      });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      await res.body?.cancel();
+      if (!location) return res;
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
     }
-    return res.status >= 200 && res.status < 400;
+    return res;
+  }
+  return null;
+}
+
+async function checkUrlReachable(url: string): Promise<boolean> {
+  try {
+    let res = await fetchWithValidatedRedirects(url, 'HEAD');
+    if (res && (res.status === 405 || res.status === 403)) {
+      await res.body?.cancel();
+      res = await fetchWithValidatedRedirects(url, 'GET');
+    }
+    if (!res) return false;
+    const ok = res.status >= 200 && res.status < 400;
+    await res.body?.cancel();
+    return ok;
   } catch {
     return false;
   }
@@ -133,18 +164,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Question not found' }, { status: 404 });
     }
 
-    // --- Finding #1: Prevent duplicate drafts for the same question ---
+    // --- Finding #1: Prevent duplicate drafts or duplicate pages for the same question ---
     const { data: existingDraft } = await supabase
       .from('answers')
       .select('id, slug, status')
       .eq('question_id', q.id)
-      .in('status', ['draft', 'sent_for_review'])
+      .in('status', ['draft', 'sent_for_review', 'approved', 'edited'])
       .maybeSingle();
 
     if (existingDraft) {
       return NextResponse.json(
         {
-          error: `A draft already exists for this question (status: ${existingDraft.status}, slug: ${existingDraft.slug}). Use the existing draft or ask the expert to reject it first.`,
+          error: `An answer already exists for this question (status: ${existingDraft.status}, slug: ${existingDraft.slug}).`,
           existingAnswer: existingDraft,
         },
         { status: 409 }
@@ -167,7 +198,7 @@ Strict Ground Rules:
 1. Every provider fact must cite an exact URL from the verified notes above with check date (${today}). If a fact is not in the notes, leave it out.
 2. If Vyohm, wotbot.ai, or shotbot.ai is relevant, label it "Owned by Vyohm, the company that runs this site" and evaluate it by the exact same neutral criteria.
 3. Add concrete non-generic value for an Indian small business: an INR cost comparison table or a step-by-step worked example.
-4. Generate SEO metadata to be reviewed by the expert: page_title (<=60 chars), meta_description (<=155 chars), image_alt_text (describing the workflow diagram), diagram_steps (3 to 5 short step labels for an SVG workflow diagram), and valid Article JSON-LD.
+4. Generate SEO metadata to be reviewed by the expert: page_title (strictly <=55 chars so it stays under 60), meta_description (strictly <=145 chars so it stays under 155), image_alt_text (describing the workflow diagram), diagram_steps (3 to 5 short step labels for an SVG workflow diagram), and valid Article JSON-LD.
 
 Return strict JSON:
 {
@@ -211,19 +242,31 @@ Return strict JSON:
     }
     // --- End Finding #8 ---
 
-    const allowedSet = new Set(inputUrls);
-    const bodyUrls = draft.body_markdown.match(/https?:\/\/[^\s)>,\]"']+/g) ?? [];
+    const allowedByNormalized = new Map(
+      inputUrls.map((url) => [normalizeUrlForMatch(url), url])
+    );
+    const bodyUrls = [
+      ...(draft.body_markdown.match(/https?:\/\/[^\s)>,\]"']+/g) ?? []),
+      ...(draft.summary.match(/https?:\/\/[^\s)>,\]"']+/g) ?? []),
+    ];
     const unverifiedBodyUrls = bodyUrls
-      .map((url) => url.replace(/[.,;]+$/, ''))
-      .filter((url) => !allowedSet.has(url));
+      .map((url) => normalizeUrlForMatch(url))
+      .filter((url) => !allowedByNormalized.has(url));
     const verifiedSources = Array.isArray(draft.sources)
-      ? draft.sources.filter(
-          (source) =>
-            source &&
-            typeof source.label === 'string' &&
-            allowedSet.has(source.url) &&
-            source.checked_date === today
-        )
+      ? draft.sources.flatMap((source) => {
+          if (!source || typeof source.label !== 'string' || typeof source.url !== 'string') {
+            return [];
+          }
+          const canonical = allowedByNormalized.get(normalizeUrlForMatch(source.url));
+          if (!canonical || source.checked_date !== today) {
+            return [];
+          }
+          return [{
+            label: source.label.trim() || canonical,
+            url: canonical,
+            checked_date: today,
+          }];
+        })
       : [];
 
     if (unverifiedBodyUrls.length > 0 || verifiedSources.length === 0) {
@@ -236,11 +279,7 @@ Return strict JSON:
       );
     }
 
-    draft.sources = verifiedSources.map((source) => ({
-      label: source.label.trim() || source.url,
-      url: source.url,
-      checked_date: today,
-    }));
+    draft.sources = verifiedSources;
 
     // Sanitize and deduplicate slug in TypeScript
     const baseSlug = sanitizeSlug(draft.slug || q.normalized_key || q.question_text);
@@ -279,10 +318,20 @@ Return strict JSON:
       throw saveErr;
     }
 
-    await supabase.from('questions').update({ status: 'drafted' }).eq('id', q.id);
+    const { error: qUpdateErr } = await supabase
+      .from('questions')
+      .update({ status: 'drafted' })
+      .eq('id', q.id);
+    if (qUpdateErr) {
+      console.error('[generate-draft] Failed to update question status:', qUpdateErr);
+    }
 
     return NextResponse.json({ answer: saved });
   } catch (err) {
-    return NextResponse.json({ error: String(err) }, { status: 500 });
+    console.error('[generate-draft] Error:', err);
+    return NextResponse.json(
+      { error: 'Failed to generate grounded draft. Please try again.' },
+      { status: 500 }
+    );
   }
 }

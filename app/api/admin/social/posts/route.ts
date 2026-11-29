@@ -71,29 +71,42 @@ export async function POST(req: Request) {
       const published = answer as PublishedAnswer;
       const content = published.final_version ?? published.ai_draft;
       const url = `${(process.env.NEXT_PUBLIC_SITE_URL || 'https://automation.aiatlasindia.com').replace(/\/+$/, '')}/answers/${published.slug}`;
+      const maxTextBeforeUrl = Math.max(80, 260 - url.length);
       const generated = await callGeminiJSON<{ post_text?: string }>(`
 Write one useful, factual Bluesky post announcing this expert-approved AI Atlas India answer.
 Use only the supplied summary. Do not invent claims, imply endorsement, or add hashtags.
-Keep the post under 250 characters before the URL, include the URL, and state that the answer was reviewed by an expert.
+Total length INCLUDING the full URL MUST be 275 characters or fewer (keep text before the URL under ${maxTextBeforeUrl} characters), include the exact URL below, and state that the answer was reviewed by an expert.
 Question: ${published.question}
 Summary: ${content.summary ?? ''}
 URL: ${url}
 Return JSON only: {"post_text":"..."}
 `);
 
-      if (!generated.post_text || !isValidBlueskyText(generated.post_text)) {
+      if (
+        !generated.post_text ||
+        !isValidBlueskyText(generated.post_text) ||
+        !generated.post_text.includes(url)
+      ) {
         return NextResponse.json(
-          { error: 'Generated post was empty or exceeds the Bluesky character limit.' },
+          { error: 'Generated post was empty, exceeded 280 characters, or omitted the exact answer URL. Please retry.' },
           { status: 502 }
         );
       }
 
       const { data: saved, error: saveError } = await supabase
         .from('atlas_social_posts')
-        .insert({ answer_id: published.id, body: generated.post_text, status: 'draft' })
+        .insert({ answer_id: published.id, body: generated.post_text.trim(), status: 'draft' })
         .select()
         .single();
-      if (saveError) throw saveError;
+      if (saveError) {
+        if (saveError.code === '23505') {
+          return NextResponse.json(
+            { error: 'A social post already exists for this answer.' },
+            { status: 409 }
+          );
+        }
+        throw saveError;
+      }
       return NextResponse.json({ post: saved });
     }
 
@@ -126,7 +139,7 @@ Return JSON only: {"post_text":"..."}
           updated_at: new Date().toISOString(),
         })
         .eq('id', body.post_id)
-        .eq('status', 'draft')
+        .in('status', ['draft', 'scheduled', 'failed'])
         .select()
         .maybeSingle();
       if (updateError) throw updateError;

@@ -104,7 +104,17 @@ function summarizeMetrics(snapshot: Snapshot): string {
     return `GA4 active users (visitor proxy): ${number(metrics.humanVisitors)}; AI referral sessions: ${number(metrics.aiReferralSessions)}; sessions: ${number(metrics.sessions)}.`;
   }
   if (snapshot.source === 'gsc') {
-    return `Search impressions: ${number(metrics.impressions)}; clicks: ${number(metrics.clicks)}.`;
+    const manual =
+      metrics.manualReport && typeof metrics.manualReport === 'object'
+        ? (metrics.manualReport as Record<string, unknown>)
+        : null;
+    const parts = [`Search impressions: ${number(metrics.impressions)}; clicks: ${number(metrics.clicks)}.`];
+    if (manual) {
+      parts.push(
+        `Manual CSV (${String(manual.report ?? 'Search Console')}): ${number(manual.impressions)} impressions, ${number(manual.clicks)} clicks.`
+      );
+    }
+    return parts.join(' ');
   }
   if (snapshot.source === 'crawlers') {
     return `AI crawler hits: ${number(metrics.botHits)} of ${number(metrics.totalRequests)} imported requests.`;
@@ -116,8 +126,13 @@ function summarizeMetrics(snapshot: Snapshot): string {
   return `Bluesky engagement: ${number(totals.likes)} likes, ${number(totals.reposts)} reposts, ${number(totals.replies)} replies, ${number(totals.quotes)} quotes.`;
 }
 
-export default function Level56Dashboard() {
-  const [answers, setAnswers] = useState<Answer[]>([]);
+export default function Level56Dashboard({
+  answers,
+  onRefreshAnswers,
+}: {
+  answers: Answer[];
+  onRefreshAnswers?: () => Promise<void>;
+}) {
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [replies, setReplies] = useState<SocialReply[]>([]);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
@@ -130,15 +145,13 @@ export default function Level56Dashboard() {
   const [error, setError] = useState('');
 
   async function load() {
-    const [admin, social, replyData, metrics] = await Promise.all([
-      requestJson<{ answers: Answer[] }>('/api/admin/data'),
+    const [social, replyData, metrics] = await Promise.all([
       requestJson<{ posts: SocialPost[] }>('/api/admin/social/posts'),
       requestJson<{ replies: SocialReply[] }>('/api/admin/social/replies'),
       requestJson<{ snapshots: Snapshot[]; recommendations: Recommendation[] }>(
         '/api/admin/metrics'
       ),
     ]);
-    setAnswers(admin.answers ?? []);
     setPosts(social.posts ?? []);
     setReplies(replyData.replies ?? []);
     setSnapshots(metrics.snapshots ?? []);
@@ -157,7 +170,7 @@ export default function Level56Dashboard() {
     setMessage('');
     try {
       setMessage(await action());
-      await load();
+      await Promise.all([load(), onRefreshAnswers ? onRefreshAnswers() : Promise.resolve()]);
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : 'The action failed.');
     } finally {
@@ -255,6 +268,10 @@ export default function Level56Dashboard() {
       setError('Choose a valid report start and end date first.');
       return;
     }
+    if (file.size > 25 * 1024 * 1024) {
+      setError('CSV file exceeds the 25 MB browser import limit. Pre-filter the export first.');
+      return;
+    }
     const rows = parseCsv(await file.text());
     if (rows.length < 2) {
       setError('The CSV must include a header row and at least one data row.');
@@ -291,13 +308,26 @@ export default function Level56Dashboard() {
         'useragent',
         'csuseragent',
         'httpuseragent',
+        'requestuseragent',
+        'clientuseragent',
         'agent',
+        'ua',
       ]);
       if (userAgentIndex < 0) {
         setError('Could not find a User-Agent column in the server/CDN log CSV.');
         return;
       }
-      const botNames = ['GPTBot', 'ClaudeBot', 'PerplexityBot'];
+      const botNames = [
+        'GPTBot',
+        'OAI-SearchBot',
+        'ChatGPT-User',
+        'ClaudeBot',
+        'Claude-User',
+        'Claude-SearchBot',
+        'PerplexityBot',
+        'Perplexity-User',
+        'Google-Extended',
+      ];
       const counts: Record<string, number> = Object.fromEntries(
         [...botNames, 'Other AI crawler'].map((name) => [name, 0])
       );
@@ -376,30 +406,12 @@ export default function Level56Dashboard() {
           <input type="datetime-local" value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} />
         </label>
         {posts.map((post) => (
-          <div key={post.id} style={{ borderTop: '1px solid var(--atlas-rule)', padding: '12px 0' }}>
-            <textarea
-              aria-label="Bluesky post text"
-              rows={3}
-              maxLength={280}
-              defaultValue={post.body}
-              id={`social-post-${post.id}`}
-              style={{ display: 'block', width: '100%', marginBottom: 8 }}
-              disabled={post.status === 'published' || post.status === 'publishing'}
-            />
-            <span>Status: {post.status}{post.error ? ` · ${post.error}` : ''}</span>{' '}
-            {post.status === 'draft' && (
-              <button
-                disabled={busy}
-                onClick={() => {
-                  const input = document.getElementById(`social-post-${post.id}`) as HTMLTextAreaElement | null;
-                  if (input) void schedulePost(post.id, input.value);
-                }}
-              >
-                Schedule
-              </button>
-            )}
-            {post.bluesky_uri && <a href={`https://bsky.app/profile/${process.env.NEXT_PUBLIC_BSKY_HANDLE || ''}/post/${post.bluesky_uri.split('/').pop()}`} target="_blank" rel="noopener noreferrer">Open post</a>}
-          </div>
+          <SocialPostRow
+            key={post.id}
+            post={post}
+            disabled={busy}
+            onSchedule={schedulePost}
+          />
         ))}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 16 }}>
           <button disabled={busy} onClick={() => void processReplies('sync')}>Fetch replies &amp; mentions</button>
@@ -453,7 +465,7 @@ export default function Level56Dashboard() {
         {recommendations.map((recommendation) => (
           <div key={recommendation.id} style={{ borderTop: '1px solid var(--atlas-rule)', padding: 12 }}>
             <small>{new Date(recommendation.created_at).toLocaleString()}</small>
-            {recommendation.body.map((item, index) => (
+            {(Array.isArray(recommendation.body) ? recommendation.body : []).map((item, index) => (
               <article key={`${recommendation.id}-${index}`}>
                 <p><strong>Audience signal:</strong> {item.audience_signal}</p>
                 <p><strong>Topic to consider:</strong> {item.next_post}</p>
@@ -467,6 +479,57 @@ export default function Level56Dashboard() {
   );
 }
 
+function SocialPostRow({
+  post,
+  disabled,
+  onSchedule,
+}: {
+  post: SocialPost;
+  disabled: boolean;
+  onSchedule: (postId: string, postText: string) => Promise<void>;
+}) {
+  const [body, setBody] = useState(post.body);
+
+  useEffect(() => {
+    setBody(post.body);
+  }, [post.body]);
+
+  const canEdit = post.status === 'draft' || post.status === 'scheduled' || post.status === 'failed';
+
+  return (
+    <div style={{ borderTop: '1px solid var(--atlas-rule)', padding: '12px 0' }}>
+      <textarea
+        aria-label="Bluesky post text"
+        rows={3}
+        maxLength={280}
+        value={body}
+        onChange={(event) => setBody(event.target.value)}
+        style={{ display: 'block', width: '100%', marginBottom: 8 }}
+        disabled={!canEdit}
+      />
+      <span>
+        Status: {post.status}
+        {post.scheduled_at ? ` · Scheduled for ${new Date(post.scheduled_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST` : ''}
+        {post.error ? ` · ${post.error}` : ''}
+      </span>{' '}
+      {canEdit && (
+        <button disabled={disabled || !body.trim()} onClick={() => void onSchedule(post.id, body)}>
+          {post.status === 'draft' ? 'Schedule' : post.status === 'failed' ? 'Retry schedule' : 'Update schedule'}
+        </button>
+      )}{' '}
+      {post.bluesky_uri && (
+        <a
+          href={`https://bsky.app/profile/${process.env.NEXT_PUBLIC_BSKY_HANDLE || 'aiatlas-automation.bsky.social'}/post/${post.bluesky_uri.split('/').pop()}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open post
+        </a>
+      )}
+    </div>
+  );
+}
+
 function ReplyReview({
   reply,
   disabled,
@@ -477,14 +540,23 @@ function ReplyReview({
   onDecision: (id: string, text: string, action: 'approve' | 'ignore') => Promise<void>;
 }) {
   const [text, setText] = useState(reply.draft_text ?? '');
+
+  useEffect(() => {
+    setText(reply.draft_text ?? '');
+  }, [reply.draft_text]);
+
+  const canDecide = reply.status === 'needs_approval' || reply.status === 'failed';
+
   return (
     <article style={{ border: '1px solid var(--atlas-rule)', padding: 12 }}>
       <p><strong>@{reply.author_handle}</strong> · {reply.status}</p>
       <p>{reply.incoming_text}</p>
-      {reply.status === 'needs_approval' && (
+      {canDecide && (
         <>
           <textarea rows={3} maxLength={280} value={text} onChange={(event) => setText(event.target.value)} style={{ width: '100%' }} />
-          <button disabled={disabled || !text.trim()} onClick={() => void onDecision(reply.id, text, 'approve')}>Approve &amp; send</button>{' '}
+          <button disabled={disabled || !text.trim()} onClick={() => void onDecision(reply.id, text, 'approve')}>
+            {reply.status === 'failed' ? 'Retry & send' : 'Approve & send'}
+          </button>{' '}
           <button disabled={disabled} onClick={() => void onDecision(reply.id, text, 'ignore')}>Ignore</button>
         </>
       )}

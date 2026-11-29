@@ -11,17 +11,23 @@ export async function callGeminiJSON<T>(prompt: string, modelOverride?: string):
 
   let lastError: Error | null = null;
 
-  // Retry up to twice on JSON parse failure (Gemini is non-deterministic)
+  // Retry on transient 429/503 responses or JSON parse failures
   for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: requestBody,
+      signal: AbortSignal.timeout(30_000),
     });
 
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`Gemini ${model} error ${res.status}: ${errText}`);
+      if ((res.status === 429 || res.status === 503) && attempt < 2) {
+        lastError = new Error(`Gemini ${model} error ${res.status}: ${errText.slice(0, 200)}`);
+        await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+        continue;
+      }
+      throw new Error(`Gemini ${model} error ${res.status}: ${errText.slice(0, 300)}`);
     }
 
     const data = await res.json();

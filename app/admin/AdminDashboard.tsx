@@ -57,15 +57,21 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
   const operationLockRef = useRef(false);
 
   async function loadData() {
-    const res = await fetch('/api/admin/data');
-    if (res.status === 401) {
-      setAuthed(false);
-      return;
-    }
-    const data = await res.json();
-    if (res.ok) {
-      setQuestions(data.questions ?? []);
-      setAnswers(data.answers ?? []);
+    try {
+      const res = await fetch('/api/admin/data');
+      if (res.status === 401) {
+        setAuthed(false);
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setQuestions(data.questions ?? []);
+        setAnswers(data.answers ?? []);
+      } else if (data.error) {
+        setStatusMsg(`Error loading data: ${data.error}`);
+      }
+    } catch {
+      setStatusMsg('Network error while loading dashboard data.');
     }
   }
 
@@ -78,22 +84,30 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setLoginError('');
-    const res = await fetch('/api/admin/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
-    });
-    if (!res.ok) {
-      setLoginError('Wrong password');
-      return;
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setLoginError(data.error || 'Wrong password');
+        return;
+      }
+      setPassword('');
+      setAuthed(true);
+    } catch {
+      setLoginError('Network error while signing in.');
     }
-    setPassword('');
-    setAuthed(true);
   }
 
   async function handleLogout() {
-    await fetch('/api/admin/logout', { method: 'POST' });
-    setAuthed(false);
+    try {
+      await fetch('/api/admin/logout', { method: 'POST' });
+    } finally {
+      setAuthed(false);
+    }
   }
 
   async function handleCollect() {
@@ -107,15 +121,17 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ focus_topics: focusTopics }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setStatusMsg(`Error: ${data.error}`);
+        setStatusMsg(`Error: ${data.error || `Request failed (${res.status})`}`);
       } else {
         setStatusMsg(
           `Collected (HN: ${data.fetched_counts.hacker_news}, Stack Exchange: ${data.fetched_counts.stack_exchange}) -> Saved ${data.saved_count} ranked questions.`
         );
         await loadData();
       }
+    } catch {
+      setStatusMsg('Network error while collecting questions.');
     } finally {
       setBusy(false);
       operationLockRef.current = false;
@@ -142,9 +158,9 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
           expert_context: expertContext,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setStatusMsg(`Error: ${data.error}`);
+        setStatusMsg(`Error: ${data.error || `Request failed (${res.status})`}`);
       } else {
         setStatusMsg(
           `Saved draft: /answers/${data.answer.slug} (status: draft — not public until expert approves).`
@@ -153,6 +169,8 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
         setExpertContext('');
         await loadData();
       }
+    } catch {
+      setStatusMsg('Network error while generating draft.');
     } finally {
       setBusy(false);
       operationLockRef.current = false;
@@ -170,13 +188,15 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ answer_id: answerId, resend }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setStatusMsg(`Email Error: ${data.error}`);
+        setStatusMsg(`Email Error: ${data.error || `Request failed (${res.status})`}`);
       } else {
         setStatusMsg('Review email sent to expert (new single-use link issued).');
         await loadData();
       }
+    } catch {
+      setStatusMsg('Network error while sending review email.');
     } finally {
       setBusy(false);
       operationLockRef.current = false;
@@ -551,7 +571,7 @@ export default function AdminDashboard({ initialAuthed }: { initialAuthed: boole
           </div>
         )}
       </div>
-      <Level56Dashboard />
+      <Level56Dashboard answers={answers} onRefreshAnswers={loadData} />
     </section>
   );
 }

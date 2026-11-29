@@ -56,20 +56,48 @@ export default function ReviewForm({
     let parsedJsonLd: Record<string, unknown> | undefined;
 
     if (action === 'edited') {
+      if (
+        !summary.trim() ||
+        !pageTitle.trim() ||
+        !metaDesc.trim() ||
+        !altText.trim() ||
+        !bodyMarkdown.trim()
+      ) {
+        setErrorMsg('Summary, body, SEO title, meta description, and alt text are all required.');
+        setSubmitting(false);
+        submitLockRef.current = false;
+        return;
+      }
+      if (pageTitle.trim().length > 60) {
+        setErrorMsg('SEO Page Title must be 60 characters or fewer.');
+        setSubmitting(false);
+        submitLockRef.current = false;
+        return;
+      }
+      if (metaDesc.trim().length > 155) {
+        setErrorMsg('SEO Meta Description must be 155 characters or fewer.');
+        setSubmitting(false);
+        submitLockRef.current = false;
+        return;
+      }
       try {
         const parsed: unknown = JSON.parse(jsonLdText);
 
         if (
           !parsed ||
           typeof parsed !== 'object' ||
-          Array.isArray(parsed)
+          Array.isArray(parsed) ||
+          (parsed as Record<string, unknown>)['@context'] !== 'https://schema.org' ||
+          (parsed as Record<string, unknown>)['@type'] !== 'Article'
         ) {
-          throw new Error('JSON-LD must be a JSON object.');
+          throw new Error('JSON-LD must be an Article object.');
         }
 
         parsedJsonLd = parsed as Record<string, unknown>;
       } catch {
-        setErrorMsg('Structured data (JSON-LD) must be a valid JSON object.');
+        setErrorMsg(
+          'Structured data (JSON-LD) must be a valid JSON object with "@context": "https://schema.org" and "@type": "Article".'
+        );
         setSubmitting(false);
         submitLockRef.current = false;
         return;

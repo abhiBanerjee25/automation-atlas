@@ -15,17 +15,20 @@ type AnswerRow = {
   question: string;
   expert_name: string;
   reviewed_at: string | null;
-  ai_draft: { summary?: string };
-  final_version: { summary?: string } | null;
+  final_summary: string | null;
+  draft_summary: string | null;
 };
 
 export default async function HomePage() {
+  const bskyHandle = process.env.NEXT_PUBLIC_BSKY_HANDLE || 'aiatlas-automation.bsky.social';
   let answers: AnswerRow[] = [];
   try {
     const supabase = getSupabaseAdmin();
     const { data } = await supabase
       .from('answers')
-      .select('id, slug, question, expert_name, reviewed_at, final_version, ai_draft')
+      .select(
+        'id, slug, question, expert_name, reviewed_at, final_summary:final_version->>summary, draft_summary:ai_draft->>summary'
+      )
       .in('status', ['approved', 'edited'])
       .order('published_at', { ascending: false });
     answers = (data as AnswerRow[]) ?? [];
@@ -52,11 +55,11 @@ export default async function HomePage() {
         </a>
         <a
           className="about-link"
-          href="https://bsky.app/profile/aiatlas-automation.bsky.social"
+          href={`https://bsky.app/profile/${bskyHandle}`}
           target="_blank"
           rel="noopener noreferrer"
         >
-          Bluesky updates: @aiatlas-automation.bsky.social (automated) &rarr;
+          Bluesky updates: @{bskyHandle} (automated) &rarr;
         </a>
       </div>
 
@@ -69,7 +72,7 @@ export default async function HomePage() {
           </h2>
           <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 16 }}>
             {answers.map((a) => {
-              const content = a.final_version ?? a.ai_draft;
+              const summary = a.final_summary ?? a.draft_summary;
               return (
                 <li
                   key={a.id}
@@ -85,7 +88,7 @@ export default async function HomePage() {
                   >
                     {a.question}
                   </a>
-                  {content?.summary && <p style={{ margin: '8px 0' }}>{content.summary}</p>}
+                  {summary && <p style={{ margin: '8px 0' }}>{summary}</p>}
                   <small style={{ color: 'var(--atlas-muted)' }}>
                     Drafted with AI &middot; Reviewed by {a.expert_name}
                   </small>

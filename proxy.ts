@@ -12,17 +12,19 @@ const ADMIN_COOKIE = 'atlas_admin_session';
  */
 export function proxy(req: NextRequest) {
   const cookie = req.cookies.get(ADMIN_COOKIE)?.value;
-  if (!cookie) {
+  if (!cookie || !cookie.includes('.')) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     const origin = req.headers.get('origin');
+    const referer = req.headers.get('referer');
     const host = req.headers.get('host');
-    if (origin && host) {
+    const sourceUrl = origin || referer;
+    if (sourceUrl && host) {
       try {
-        const originHost = new URL(origin).host;
-        if (originHost !== host) {
+        const sourceHost = new URL(sourceUrl).host;
+        if (sourceHost !== host) {
           return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
         }
       } catch {

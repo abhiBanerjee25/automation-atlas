@@ -138,7 +138,11 @@ export async function POST(req: Request) {
       .eq('status', answer.status);
 
     if (answer.status === 'sent_for_review') {
-      claimQuery = claimQuery.eq('review_token', answer.review_token);
+      if (answer.review_token) {
+        claimQuery = claimQuery.eq('review_token', answer.review_token);
+      } else {
+        claimQuery = claimQuery.is('review_token', null);
+      }
     }
 
     const { data: claimed, error: updErr } = await claimQuery.select('id').maybeSingle();
@@ -156,6 +160,9 @@ export async function POST(req: Request) {
 
     const transporter = nodemailer.createTransport({
       service: 'gmail',
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
       auth: {
         user: gmailUser,
         pass: gmailPass,
@@ -197,7 +204,8 @@ export async function POST(req: Request) {
           review_token_expires_at: answer.review_token_expires_at,
           review_token_used_at: answer.review_token_used_at,
         })
-        .eq('id', answer.id);
+        .eq('id', answer.id)
+        .eq('review_token', newToken);
       throw mailErr;
     }
 
@@ -208,7 +216,6 @@ export async function POST(req: Request) {
       answerId: answer.id,
     });
   } catch (err) {
-    console.error('[send-review] Error:', err);
     console.error('[send-review] Error:', err);
     return NextResponse.json(
       { error: 'Failed to send review email. Please check server logs.' },

@@ -7,19 +7,88 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 
 type MetricSource = 'ga4' | 'gsc' | 'crawlers' | 'social';
 
+type GscImportMetrics = {
+  report: string;
+  impressions: number;
+  clicks: number | null;
+  rows: number;
+};
+
+type CrawlerImportMetrics = {
+  totalRequests: number;
+  botHits: number;
+  byBot: Record<string, number>;
+};
+
+function isFiniteNonNeg(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function validateImportMetrics(
+  source: 'gsc' | 'crawlers',
+  metrics: Record<string, unknown>
+): boolean {
+  if (JSON.stringify(metrics).length > 100_000) return false;
+  if (source === 'gsc') {
+    return (
+      typeof metrics.report === 'string' &&
+      isFiniteNonNeg(metrics.impressions) &&
+      (metrics.clicks === null || metrics.clicks === undefined || isFiniteNonNeg(metrics.clicks)) &&
+      isFiniteNonNeg(metrics.rows)
+    );
+  }
+  const byBot = metrics.byBot;
+  if (!byBot || typeof byBot !== 'object' || Array.isArray(byBot)) return false;
+  const validBotCounts = Object.values(byBot).every((v) => isFiniteNonNeg(v));
+  return isFiniteNonNeg(metrics.totalRequests) && isFiniteNonNeg(metrics.botHits) && validBotCounts;
+}
+
 async function saveSnapshot(
   source: MetricSource,
   periodStart: string,
   periodEnd: string,
-  metrics: Record<string, unknown>
+  metrics: Record<string, unknown>,
+  mode: 'api' | 'manual' = 'api'
 ) {
   const supabase = getSupabaseAdmin();
+  let finalMetrics = metrics;
+
+  if (source === 'gsc') {
+    const { data: existing, error: fetchErr } = await supabase
+      .from('atlas_metric_snapshots')
+      .select('metrics')
+      .eq('source', 'gsc')
+      .eq('period_start', periodStart)
+      .eq('period_end', periodEnd)
+      .maybeSingle();
+    if (fetchErr) throw fetchErr;
+
+    const existingMetrics =
+      existing?.metrics && typeof existing.metrics === 'object' && !Array.isArray(existing.metrics)
+        ? (existing.metrics as Record<string, unknown>)
+        : null;
+
+    if (mode === 'manual') {
+      const manualReport = {
+        ...(metrics as unknown as GscImportMetrics),
+        importedAt: new Date().toISOString(),
+      };
+      if (existingMetrics && ('queryRows' in existingMetrics || 'apiPeriod' in existingMetrics)) {
+        finalMetrics = { ...existingMetrics, manualReport };
+      } else {
+        finalMetrics = { ...metrics, manualReport };
+      }
+    } else if (existingMetrics?.manualReport) {
+      finalMetrics = { ...metrics, manualReport: existingMetrics.manualReport };
+    }
+  }
+
   const { error } = await supabase.from('atlas_metric_snapshots').upsert(
     {
       source,
       period_start: periodStart,
       period_end: periodEnd,
-      metrics,
+      metrics: finalMetrics,
       imported_at: new Date().toISOString(),
     },
     { onConflict: 'source,period_start,period_end' }
@@ -81,16 +150,25 @@ export async function POST(req: Request) {
         !body.period_start ||
         !body.period_end ||
         !body.metrics ||
+        typeof body.metrics !== 'object' ||
+        Array.isArray(body.metrics) ||
         !/^\d{4}-\d{2}-\d{2}$/.test(body.period_start) ||
         !/^\d{4}-\d{2}-\d{2}$/.test(body.period_end) ||
-        body.period_start > body.period_end
+        body.period_start > body.period_end ||
+        !validateImportMetrics(body.source, body.metrics as Record<string, unknown>)
       ) {
         return NextResponse.json(
           { error: 'Provide a valid source, date range and parsed report metrics.' },
           { status: 400 }
         );
       }
-      await saveSnapshot(body.source, body.period_start, body.period_end, body.metrics);
+      await saveSnapshot(
+        body.source,
+        body.period_start,
+        body.period_end,
+        body.metrics as CrawlerImportMetrics | GscImportMetrics as Record<string, unknown>,
+        'manual'
+      );
       return NextResponse.json({ ok: true, source: body.source });
     }
 
@@ -115,22 +193,27 @@ export async function POST(req: Request) {
         {
           source: 'social',
           run: async () => {
-            const [supabaseResult, bluesky] = await Promise.all([
-              supabase
-                .from('atlas_social_posts')
-                .select('id, bluesky_uri')
-                .eq('status', 'published')
-                .not('bluesky_uri', 'is', null)
-                .limit(50),
-              getBlueskyAgent(),
-            ]);
+            const supabaseResult = await supabase
+              .from('atlas_social_posts')
+              .select('id, bluesky_uri')
+              .eq('status', 'published')
+              .not('bluesky_uri', 'is', null)
+              .order('created_at', { ascending: false })
+              .limit(25);
             if (supabaseResult.error) throw supabaseResult.error;
             const uris = (supabaseResult.data ?? [])
               .map((post) => post.bluesky_uri)
               .filter((uri): uri is string => typeof uri === 'string');
-            const result = uris.length > 0
-              ? await bluesky.agent.app.bsky.feed.getPosts({ uris })
-              : { data: { posts: [] } };
+
+            if (uris.length === 0) {
+              return {
+                posts: [],
+                totals: { likes: 0, reposts: 0, replies: 0, quotes: 0 },
+              };
+            }
+
+            const bluesky = await getBlueskyAgent();
+            const result = await bluesky.agent.app.bsky.feed.getPosts({ uris });
             const posts = result.data.posts.map((post) => ({
               uri: post.uri,
               likeCount: post.likeCount ?? 0,
