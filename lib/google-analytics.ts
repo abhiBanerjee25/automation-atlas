@@ -38,9 +38,59 @@ function getServiceAccount(): ServiceAccount {
   };
 }
 
+async function requestGoogleToken(tokenUrl: string, params: Record<string, string>): Promise<string> {
+  const response = await fetch(tokenUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(params),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => null)) as {
+      error_description?: string;
+      error?: string;
+    } | null;
+    const detail = errBody?.error_description || errBody?.error || '';
+    throw new Error(`Google OAuth token request failed (${response.status})${detail ? `: ${detail}` : '.'}`);
+  }
+  const token = (await response.json()) as GoogleTokenResponse;
+  if (!token.access_token || !token.expires_in) {
+    throw new Error('Google OAuth returned an invalid token response.');
+  }
+  cachedToken = {
+    value: token.access_token,
+    expiresAt: Date.now() + token.expires_in * 1000,
+  };
+  return token.access_token;
+}
+
 async function getGoogleAccessToken(): Promise<string> {
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) {
     return cachedToken.value;
+  }
+
+  const oauthClientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
+  const oauthClientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
+  const oauthRefreshToken = process.env.GOOGLE_OAUTH_REFRESH_TOKEN?.trim();
+
+  if (oauthClientId || oauthClientSecret || oauthRefreshToken) {
+    if (!oauthClientId || !oauthClientSecret || !oauthRefreshToken) {
+      throw new Error(
+        'Missing GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, or GOOGLE_OAUTH_REFRESH_TOKEN.'
+      );
+    }
+    return requestGoogleToken('https://oauth2.googleapis.com/token', {
+      client_id: oauthClientId,
+      client_secret: oauthClientSecret,
+      refresh_token: oauthRefreshToken,
+      grant_type: 'refresh_token',
+    });
+  }
+
+  if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim()) {
+    throw new Error(
+      'Missing Google reporting credentials. Set GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, and GOOGLE_OAUTH_REFRESH_TOKEN (recommended for Viewer access) or GOOGLE_SERVICE_ACCOUNT_JSON.'
+    );
   }
 
   const account = getServiceAccount();
@@ -62,29 +112,10 @@ async function getGoogleAccessToken(): Promise<string> {
     .sign('RSA-SHA256', Buffer.from(unsigned), account.private_key)
     .toString('base64url');
   const assertion = `${unsigned}.${signature}`;
-  const response = await fetch(tokenUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }),
-    signal: AbortSignal.timeout(15_000),
+  return requestGoogleToken(tokenUrl, {
+    grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+    assertion,
   });
-  if (!response.ok) {
-    const errBody = (await response.json().catch(() => null)) as { error_description?: string; error?: string } | null;
-    const detail = errBody?.error_description || errBody?.error || '';
-    throw new Error(`Google OAuth token request failed (${response.status})${detail ? `: ${detail}` : '.'}`);
-  }
-  const token = (await response.json()) as GoogleTokenResponse;
-  if (!token.access_token || !token.expires_in) {
-    throw new Error('Google OAuth returned an invalid token response.');
-  }
-  cachedToken = {
-    value: token.access_token,
-    expiresAt: Date.now() + token.expires_in * 1000,
-  };
-  return token.access_token;
 }
 
 async function googlePost<T>(url: string, body: unknown): Promise<T> {

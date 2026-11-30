@@ -246,6 +246,55 @@ export default function ReviewForm({
             />
           </label>
 
+          <div
+            style={{
+              border: 'var(--atlas-border)',
+              padding: 14,
+              background: 'var(--atlas-sea)',
+              display: 'grid',
+              gap: 10,
+            }}
+          >
+            <div>
+              <strong>Workflow Diagram Steps (shown on published page):</strong>
+              {Array.isArray(initialDraft.diagram_steps) && initialDraft.diagram_steps.length > 0 ? (
+                <p style={{ margin: '6px 0 0', font: 'var(--atlas-small)' }}>
+                  {initialDraft.diagram_steps.join(' → ')}
+                </p>
+              ) : (
+                <p style={{ margin: '6px 0 0', font: 'var(--atlas-small)', color: 'var(--atlas-muted)' }}>
+                  Default workflow steps will be displayed.
+                </p>
+              )}
+            </div>
+            <div>
+              <strong>Verified Sources &amp; Checked Dates (shown on published page):</strong>
+              {Array.isArray(initialDraft.sources) && initialDraft.sources.length > 0 ? (
+                <ul style={{ margin: '6px 0 0', paddingLeft: 20, font: 'var(--atlas-small)' }}>
+                  {initialDraft.sources.map((src, idx) => {
+                    const isSafeHref = typeof src.url === 'string' && /^https?:\/\//i.test(src.url);
+                    return (
+                      <li key={`${src.url}-${idx}`} style={{ marginBottom: 4 }}>
+                        {isSafeHref ? (
+                          <a href={src.url} target="_blank" rel="noopener noreferrer">
+                            {src.label || src.url}
+                          </a>
+                        ) : (
+                          <span>{src.label || src.url}</span>
+                        )}{' '}
+                        <span style={{ color: 'var(--atlas-muted)' }}>(Checked: {src.checked_date})</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p style={{ margin: '6px 0 0', font: 'var(--atlas-small)', color: '#b91c1c' }}>
+                  No sources attached to this draft.
+                </p>
+              )}
+            </div>
+          </div>
+
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 8 }}>
             <button
               type="button"

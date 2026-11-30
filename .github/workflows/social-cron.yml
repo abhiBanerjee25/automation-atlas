@@ -1,0 +1,30 @@
+name: Scheduled Bluesky Publishing
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  publish-social:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger scheduled Bluesky publisher
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ secrets.SITE_URL || 'https://automation.aiatlasindia.com' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "Missing CRON_SECRET repository secret."
+            exit 1
+          fi
+          BASE_URL="${SITE_URL%/}"
+          STATUS=$(curl -sS -o response.json -w "%{http_code}" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$BASE_URL/api/cron/publish-social")
+          cat response.json
+          echo ""
+          echo "HTTP status: $STATUS"
+          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ]; then
+            exit 1
+          fi

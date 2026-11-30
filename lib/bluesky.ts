@@ -1,4 +1,4 @@
-import { AtpAgent } from '@atproto/api';
+import { AtpAgent, RichText } from '@atproto/api';
 
 type ReplyRef = {
   root: { uri: string; cid: string };
@@ -45,31 +45,25 @@ export async function getBlueskyAgent(forceRefresh = false): Promise<{ agent: At
   return { agent: cachedAgent, did: cachedDid };
 }
 
-export async function publishBlueskyPost(text: string, reply?: ReplyRef) {
-  const facets = [...text.matchAll(/https?:\/\/[^\s]+/g)].flatMap((match) => {
-    const url = match[0].replace(/[.,!?;:)\]]+$/, '');
-    if (!url || !/^https?:\/\/[^/\s]+/i.test(url)) return [];
-    const start = new TextEncoder().encode(text.slice(0, match.index)).length;
-    const end = start + new TextEncoder().encode(url).length;
-    return [{
-      index: { byteStart: start, byteEnd: end },
-      features: [{ $type: 'app.bsky.richtext.facet#link' as const, uri: url }],
-    }];
-  });
+async function postWithRichText(agent: AtpAgent, text: string, reply?: ReplyRef) {
+  const rt = new RichText({ text });
+  await rt.detectFacets(agent);
 
-  const payload = {
-    text,
-    ...(facets.length > 0 ? { facets } : {}),
+  return agent.post({
+    text: rt.text,
+    ...(rt.facets?.length ? { facets: rt.facets } : {}),
     ...(reply ? { reply } : {}),
-  };
+  });
+}
 
+export async function publishBlueskyPost(text: string, reply?: ReplyRef) {
   try {
     const { agent } = await getBlueskyAgent();
-    return await agent.post(payload);
+    return await postWithRichText(agent, text, reply);
   } catch (error) {
     if (!isBlueskyAuthError(error)) throw error;
     resetBlueskySession();
     const { agent } = await getBlueskyAgent(true);
-    return agent.post(payload);
+    return postWithRichText(agent, text, reply);
   }
 }
