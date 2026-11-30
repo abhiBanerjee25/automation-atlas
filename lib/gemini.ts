@@ -2,7 +2,7 @@ export async function callGeminiJSON<T>(prompt: string, modelOverride?: string):
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('Missing GEMINI_API_KEY');
 
-  const model = modelOverride || process.env.GEMINI_MODEL || 'gemini-2.0-flash-lite';
+  const model = modelOverride || process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const requestBody = JSON.stringify({
     contents: [{ parts: [{ text: prompt }] }],
