@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import AnswerExperimentLayout from '@/components/AnswerExperimentLayout';
 import WorkflowDiagram from '@/components/WorkflowDiagram';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
@@ -56,9 +57,13 @@ export async function generateMetadata({
     return { title: 'Answer Not Found | AI Atlas India' };
   }
   const content = (row.final_version ?? row.ai_draft ?? {}) as AnswerContent;
+  const base = (process.env.NEXT_PUBLIC_SITE_URL || 'https://automation.aiatlasindia.com').replace(/\/+$/, '');
   return {
     title: content.page_title || `${row.question} | AI Atlas India`,
     description: content.meta_description || content.summary || '',
+    alternates: {
+      canonical: `${base}/answers/${slug}`,
+    },
   };
 }
 
@@ -118,13 +123,17 @@ export default async function AnswerPage({
         <p style={{ fontSize: 18, fontWeight: 600, lineHeight: 1.5 }}>{content.summary}</p>
       )}
 
-      <WorkflowDiagram altText={altText} steps={content.diagram_steps} />
-
-      <div style={{ lineHeight: 1.65 }}>
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-          {content.body_markdown || ''}
-        </ReactMarkdown>
-      </div>
+      <AnswerExperimentLayout
+        slug={slug}
+        diagram={<WorkflowDiagram altText={altText} steps={content.diagram_steps} />}
+        body={
+          <div style={{ lineHeight: 1.65 }}>
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              {content.body_markdown || ''}
+            </ReactMarkdown>
+          </div>
+        }
+      />
 
       {row.expert_notes && (
         <div

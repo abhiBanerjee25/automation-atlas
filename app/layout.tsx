@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import PostHogClient from '@/components/PostHogClient';
 import PublicAnalytics from '@/components/PublicAnalytics';
 import './globals.css';
 
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <PublicAnalytics/>
+        <PostHogClient />
 
         <header className="atlas-header">
           <div className="atlas-header__strip">
